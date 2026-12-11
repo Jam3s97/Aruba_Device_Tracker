@@ -1,8 +1,11 @@
 # Aruba Instant AP - Home Assistant Integration
 
+<!-- ha-marketplace:exclude-start -->
+
 [![Marketplace (HACS)](https://img.shields.io/badge/Marketplace%20%28HACS%29-Default-41BDF5.svg)](https://www.home-assistant.io/integrations/marketplace/)
 [![GitHub Release](https://img.shields.io/github/v/release/Jam3s97/Aruba_Device_Tracker)](https://github.com/Jam3s97/Aruba_Device_Tracker/releases)
 
+<!-- ha-marketplace:exclude-end -->
 
 A custom integration for Home Assistant that tracks devices connected to Aruba Instant APs using the local REST API.
 
@@ -53,6 +56,8 @@ Instant AP(config)# end
 Instant AP# commit apply
 ```
 
+<!-- ha-marketplace:exclude-start -->
+
 ## Installation
 
 ### Marketplace or HACS (recommended)
@@ -67,6 +72,8 @@ Aruba Device Tracker is in the Marketplace catalog, so there's no custom reposit
 ### Manual
 1. Copy the `custom_components/aruba_device_tracker` folder into your HA `config/custom_components/` directory
 2. Restart Home Assistant
+
+<!-- ha-marketplace:exclude-end -->
 
 ## Setup
 
