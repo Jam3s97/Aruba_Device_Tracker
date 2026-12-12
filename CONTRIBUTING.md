@@ -77,6 +77,33 @@ Please run `scripts/test` locally and make sure it passes before opening a
 pull request. Tests also run automatically on every push and pull request
 via GitHub Actions.
 
+## Releasing (maintainers)
+
+Releases are built and published by the **Release** workflow. The release notes come from `CHANGELOG.md`, and the release includes `aruba_device_tracker.zip`, which is what HACS and the Marketplace install.
+
+1. In one pull request:
+   - bump `version` in `custom_components/aruba_device_tracker/manifest.json` (for example `2.4.0`, or `2.4.0-beta.1` for a beta);
+   - add the notes to the top of `CHANGELOG.md` under a heading with the same version and a leading `v`, such as `## v2.4.0 - 2026-12-20`. Use `###` for the sections inside it (`### New`, `### Fixes`), one level below the version.
+
+   The **Validate** check fails if the version has no notes. To preview what the release will show, run `scripts/release-notes v2.4.0`.
+2. Merge it, then tag the merged commit and push the tag:
+
+       git switch main && git pull
+       git tag v2.4.0
+       git push origin v2.4.0
+
+3. The workflow runs lint, tests and validation, checks the tag matches `manifest.json`, builds the zip and publishes the release with the notes and the zip. A beta tag is marked as a pre-release. Stable releases get the star line added at the end, so don't write it in `CHANGELOG.md`.
+
+If a check fails, no release is created. Fix the problem, then delete the tag and push it again:
+
+    git tag -d v2.4.0 && git push origin :v2.4.0
+
+To fix the notes after publishing, edit the release on GitHub and make the same change in `CHANGELOG.md`.
+
+Don't create releases from GitHub's **Draft a new release** page. That skips the checks, and the release is public before the zip is attached, so an install in that gap fails.
+
+To attach a zip to an older release that has none, go to **Actions → Release → Run workflow** and enter its tag.
+
 ## License
 
 By contributing, you agree that your contributions will be licensed under its MIT License.
