@@ -198,6 +198,23 @@ async def connect(
     return raw
 
 
+async def wait_until_running(ws: WebSocket) -> None:
+    """
+    Wait until HA has finished starting.
+
+    HA answers HTTP requests before every integration is loaded, so on a
+    restart the commands of `person` and `config` can be missing for a while
+    ("Unknown command").
+    """
+    for _ in range(HA_START_POLLS):
+        config = await ws.call("get_config")
+        if config and config.get("state") == "RUNNING":
+            return
+        await asyncio.sleep(POLL_SECONDS)
+    msg = "Home Assistant did not finish starting"
+    raise SystemExit(msg)
+
+
 async def wait_for[T](check: Callable[[], Awaitable[T]], what: str) -> T | None:
     """Poll `check` until it returns something truthy, or give up."""
     for _ in range(REGISTRY_POLLS):
@@ -305,16 +322,16 @@ async def main() -> None:
         else:
             token = await onboard(session)
         auth = {"Authorization": f"Bearer {token}"}
-        async with session.get(
-            f"{HA}/api/config/config_entries/entry", headers=auth
-        ) as resp:
-            entries = await resp.json()
-        new = not any(e["domain"] == DOMAIN for e in entries)
-        if new:
-            await add_integration(session, auth)
         async with await connect(session, token) as raw:
             ws = WebSocket(raw)
+            await wait_until_running(ws)
+            async with session.get(
+                f"{HA}/api/config/config_entries/entry", headers=auth
+            ) as resp:
+                entries = await resp.json()
+            new = not any(e["domain"] == DOMAIN for e in entries)
             if new:
+                await add_integration(session, auth)
                 await configure(ws)
             await rename_controller(ws)
             await link_people(ws)
