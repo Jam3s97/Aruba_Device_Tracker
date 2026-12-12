@@ -96,7 +96,12 @@ class ArubaAP(TypedDict):
 
     Keyed by serial number. Volatile columns (uptime, radio utilisation,
     noise) are deliberately not carried, so nothing built on this can turn
-    them into per-poll recorder writes.
+    them into per-poll recorder writes. Each radio's channel is carried,
+    because it only changes when the AP moves channel.
+
+    ``channels`` holds radio slots 0-2 in order, None where a slot has no
+    radio, the radio is off, or the AP is still booting. Values are as the
+    AP shows them, with any width suffix ("36", "149+", "44E").
     """
 
     serial: str
@@ -105,6 +110,7 @@ class ArubaAP(TypedDict):
     is_conductor: bool
     model: str | None
     clients: int | None
+    channels: tuple[str | None, str | None, str | None]
 
 
 class ArubaNetwork(TypedDict):
@@ -372,6 +378,12 @@ def _ap_from_row(row: dict[str, str]) -> ArubaAP | None:
         is_conductor=is_conductor,
         model=_ap_model(_cell(row, "type")),
         clients=int(clients) if clients is not None and clients.isdigit() else None,
+        # 'radio0 Channel' -> 'radio0channel'.
+        channels=(
+            _cell(row, "radio0channel"),
+            _cell(row, "radio1channel"),
+            _cell(row, "radio2channel"),
+        ),
     )
 
 

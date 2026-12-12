@@ -33,7 +33,7 @@
           "scan_interval": "How often to query the IAP for connected clients. Min 10s, max 300s.",
           "cleanup_enabled": "Automatically remove devices not seen for the configured number of days.",
           "cleanup_days": "Number of days without activity before a device entity is removed.",
-          "enable_ap_devices": "Show each access point in the cluster as a device, with a Connectivity sensor (off when the AP drops out of the cluster) and a sensor counting its connected clients. Also adds a Conductor sensor naming the AP that runs the cluster. Adds one extra request to the AP per poll.",
+          "enable_ap_devices": "Show each access point in the cluster as a device, with a Connectivity sensor (off when the AP drops out of the cluster), a sensor counting its connected clients and a sensor for each radio's channel. Also adds a Conductor sensor naming the AP that runs the cluster. Adds one extra request to the AP per poll.",
           "enable_area_sensors": "Give each enabled device tracker an Area sensor showing the area of the access point it's connected to. Each one starts disabled, so you can enable just the ones you want. Needs access points as devices."
         }
       },
@@ -97,7 +97,7 @@
           "scan_interval": "How often to query the IAP for connected clients. Min 10s, max 300s.",
           "cleanup_enabled": "Automatically remove devices not seen for the configured number of days.",
           "cleanup_days": "Number of days without activity before a device entity is removed.",
-          "enable_ap_devices": "Show each access point in the cluster as a device, with a Connectivity sensor (off when the AP drops out of the cluster) and a sensor counting its connected clients. Also adds a Conductor sensor naming the AP that runs the cluster. Adds one extra request to the AP per poll.",
+          "enable_ap_devices": "Show each access point in the cluster as a device, with a Connectivity sensor (off when the AP drops out of the cluster), a sensor counting its connected clients and a sensor for each radio's channel. Also adds a Conductor sensor naming the AP that runs the cluster. Adds one extra request to the AP per poll.",
           "enable_area_sensors": "Give each enabled device tracker an Area sensor showing the area of the access point it's connected to. Each one starts disabled, so you can enable just the ones you want. Needs access points as devices."
         }
       }
@@ -132,6 +132,9 @@
       },
       "conductor": {
         "name": "Conductor"
+      },
+      "radio_channel": {
+        "name": "{band} channel"
       }
     },
     "binary_sensor": {

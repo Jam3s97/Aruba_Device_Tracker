@@ -318,6 +318,15 @@ class TestDownload:
         assert all(n["essid"].startswith("net-") for n in summary)
         assert {n["clients_counted"] for n in summary} == {2}
 
+    def test_access_points_show_each_radios_channel_and_band(self, download):
+        result = download()
+
+        assert result["access_points"][0]["radios"] == [
+            {"channel": "36", "band": "5 GHz"},
+            {"channel": "1", "band": "2.4 GHz"},
+            {"channel": None, "band": None},
+        ]
+
     def test_access_points_use_the_tables_placeholders(self, download):
         result = download()
 

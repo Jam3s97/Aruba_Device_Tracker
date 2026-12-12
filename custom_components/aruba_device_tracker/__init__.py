@@ -252,11 +252,11 @@ def _async_remove_ap_devices(hass: HomeAssistant, entry: ArubaConfigEntry) -> No
     Remove this entry's AP devices and AP entities.
 
     Removing a device removes its entities, which covers the per-AP Clients
-    sensors. The sensor platform is shared with Total clients and the network
-    sensors, so it isn't cleared by domain. Area sensors, which need AP
-    devices but have no device of their own, and the Conductor sensor, which
-    is on the IAP device, are removed by unique ID. Tracker entities, the IAP
-    control device and its other entities (Total clients,
+    and channel sensors. The sensor platform is shared with Total clients and
+    the network sensors, so it isn't cleared by domain. Area sensors, which
+    need AP devices but have no device of their own, and the Conductor
+    sensor, which is on the IAP device, are removed by unique ID. Tracker
+    entities, the IAP control device and its other entities (Total clients,
     the network sensors) are never touched.
     """
     _async_remove_area_sensors(hass, entry)

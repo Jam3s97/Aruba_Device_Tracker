@@ -32,6 +32,7 @@ from .aruba_client import (
     _find_columns,
     _is_rule,
 )
+from .utils import radio_band
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -259,6 +260,12 @@ async def async_get_config_entry_diagnostics(
                 "name": scrubber.placeholder("ap", ap["name"]),
                 "model": ap["model"],
                 "is_conductor": ap["is_conductor"],
+                # With the band each radio's sensor is named after, so a
+                # wrongly named one can be told from the download.
+                "radios": [
+                    {"channel": channel, "band": radio_band(slot, channel, ap["model"])}
+                    for slot, channel in enumerate(ap["channels"])
+                ],
                 "clients_reported": ap["clients"],
                 "clients_counted": coordinator.ap_client_counts.get(serial),
             }

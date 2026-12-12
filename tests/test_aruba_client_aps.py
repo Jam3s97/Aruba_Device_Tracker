@@ -76,6 +76,19 @@ class TestRealOutput:
             "OfficeAP": 1,
         }
 
+    def test_radio_channels_by_slot(self, get_aps):
+        """Radio 0 is the 5 GHz radio and radio 1 the 2.4 GHz one; no radio 2."""
+        aps = get_aps("show_aps_real.txt")
+
+        assert {ap["name"]: ap["channels"] for ap in aps.values()} == {
+            "LoungeAP": ("36", "1", None),
+            "HallwayAP": ("40", "6", None),
+            "KitchenAP": ("44", "11", None),
+            "ExternalAP": ("161", "1", None),
+            "GardenAP": ("161", "6", None),
+            "OfficeAP": ("116", "11", None),
+        }
+
     def test_mesh_point_ap_is_parsed(self, get_aps):
         """GardenAP uplinks over Wi-Fi mesh rather than eth0."""
         garden = get_aps("show_aps_real.txt")["TESTSN0005"]
@@ -134,6 +147,27 @@ class TestLayout:
         assert ap["name"] == "OfficeAP"
         assert ap["clients"] is None
         assert ap["model"] == "AP-505"
+        assert ap["channels"] == (None, None, None)
+
+    def test_channel_width_suffixes_and_a_third_radio_are_kept(self, get_aps):
+        text = (
+            "Name     IP Address    Type         Serial #    radio0 Channel"
+            "  radio1 Channel  radio2 Channel\n"
+            "----     ----------    ----         --------    --------------"
+            "  --------------  --------------\n"
+            "StairAP  203.0.113.40  635(indoor)  TESTSN0009  149+"
+            "            6               37E\n"
+        )
+
+        assert get_aps(text=text)["TESTSN0009"]["channels"] == ("149+", "6", "37E")
+
+    def test_no_radio_columns(self, get_aps):
+        text = (
+            HEADER
+            + "StairAP   203.0.113.40   3        515(indoor)   TESTSN0009  eth0\n"
+        )
+
+        assert get_aps(text=text)["TESTSN0009"]["channels"] == (None, None, None)
 
     def test_unrecognised_type_is_kept_as_is(self, get_aps):
         text = (

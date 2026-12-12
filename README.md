@@ -37,7 +37,7 @@ A custom integration for Home Assistant that tracks devices connected to Aruba I
 - **Auto-remove stale devices** - automatically remove entities for devices not seen for a configurable number of days
 - **Friendly name renaming** - rename any device via the HA entity registry
 - **Offline devices stay away** - devices that are away when HA restarts correctly restore their away state; no unavailable flash or "entity no longer provided" warnings
-- **Access points as devices** - each AP in your cluster appears as a device with a **Connectivity** sensor (is the AP online?) and a **Clients** sensor (how many devices are connected to it), plus **Total clients** and **Conductor** sensors for the whole cluster. See [Access Points](#access-points)
+- **Access points as devices** - each AP in your cluster appears as a device with a **Connectivity** sensor (is the AP online?), a **Clients** sensor (how many devices are connected to it) and a channel sensor for each radio, plus **Total clients** and **Conductor** sensors for the whole cluster. See [Access Points](#access-points)
 - **Clients per network** - a sensor for each Wi-Fi network (SSID) on your controller, counting the devices connected to it. See [Clients per Network](#clients-per-network)
 - **Area sensors** - an optional sensor per device showing the area of the access point it's connected to. See [Area Sensors](#area-sensors)
 - **Diagnostics download** - one click gives you an anonymised file to attach to bug reports, with device names, MAC addresses, IP addresses, SSIDs and serial numbers removed. See [Reporting a Problem or a New AP Model](#reporting-a-problem-or-a-new-ap-model)
@@ -166,6 +166,7 @@ Each AP device has:
 
 - **Connectivity** - **Connected** while the AP is part of the cluster, **Disconnected** when it drops out of the cluster (for example, powered off or rebooting)
 - **Clients** - how many devices are connected to that AP right now
+- **5 GHz channel**, **2.4 GHz channel** (and **6 GHz channel** on tri-band models) - the channel each radio is using, as the AP shows it, for example `36` or `11`. An AP using a wider channel may add a letter or sign after the number. Their history shows when the AP changed channel. They're diagnostic sensors, listed under the device's **Diagnostic** section. An AP gets one for each radio that reports a channel. On a three-radio model other than the 600 and 700 series the third one is named **Radio 2 channel**, because it may be a second 5 GHz radio.
 
 The IAP device also gets:
 
@@ -256,7 +257,7 @@ This integration is designed so that a device sitting still costs **nothing**:
 
 What remains - `access_point`, `essid`, `ip_address`, `os`, `channel` - only changes when something actually changes: the device roams to another AP, gets a new IP, or switches band. So a device that stays connected to the same AP writes one row when it arrives and one when it leaves.
 
-The [access point](#access-points) and [network](#clients-per-network) sensors follow the same rule. They have no attributes, and only write a row when a count, an AP's connectivity or the conductor actually changes. An [Area sensor](#area-sensors) writes a row each time its device moves to an access point in a different area, so a device that keeps switching between two access points in different areas writes more.
+The [access point](#access-points) and [network](#clients-per-network) sensors follow the same rule. They have no attributes, and only write a row when a count, an AP's connectivity, a radio's channel or the conductor actually changes. An [Area sensor](#area-sensors) writes a row each time its device moves to an access point in a different area, so a device that keeps switching between two access points in different areas writes more.
 
 ## Default Away Timer Behaviour
 
