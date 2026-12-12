@@ -31,6 +31,7 @@ from custom_components.aruba_device_tracker.binary_sensor import (
 from custom_components.aruba_device_tracker.const import DOMAIN
 from custom_components.aruba_device_tracker.sensor import (
     ArubaAPClientsSensor,
+    ArubaConductorSensor,
     ArubaTotalClientsSensor,
 )
 from custom_components.aruba_device_tracker.sensor import (
@@ -47,13 +48,15 @@ def make_ap_coordinator(**kwargs):
     return make_coordinator(cleanup_enabled=False, **kwargs)
 
 
-def ap(serial: str, name: str, clients: int | None = None) -> ArubaAP:
+def ap(
+    serial: str, name: str, clients: int | None = None, *, conductor: bool = False
+) -> ArubaAP:
     """Build a parsed AP."""
     return ArubaAP(
         serial=serial,
         name=name,
         ip="203.0.113.20",
-        is_conductor=False,
+        is_conductor=conductor,
         model="AP-505",
         clients=clients,
     )
@@ -306,6 +309,12 @@ class TestToggleOff:
                 config_entry_id=ENTRY_ID,
             ),
             SimpleNamespace(
+                entity_id="sensor.conductor",
+                unique_id=f"{ENTRY_ID}_conductor",
+                domain="sensor",
+                config_entry_id=ENTRY_ID,
+            ),
+            SimpleNamespace(
                 entity_id="sensor.phone_area",
                 unique_id=f"{ENTRY_ID}_area_aa:bb:cc:dd:ee:01",
                 domain="sensor",
@@ -340,10 +349,12 @@ class TestToggleOff:
         integration._async_remove_ap_devices(SimpleNamespace(), entry)
 
         # Total clients stays; the per-AP Clients sensors go with their
-        # devices, which HA does when a device is removed.
-        # Area sensors have no device, so they are removed by unique ID.
+        # devices, which HA does when a device is removed. Area sensors have
+        # no device, and Conductor is on the IAP device, so they are removed
+        # by unique ID.
         assert sorted(ent_reg.removed) == [
             "binary_sensor.lounge_connectivity",
+            "sensor.conductor",
             "sensor.phone_area",
         ]
         # Removed outright: on HA 2026.9+ a device has a single config entry,
@@ -1029,6 +1040,7 @@ class TestPlatformSetup:
 
         assert dict(placed) == {
             "ArubaTotalClientsSensor": SUBENTRY_ID,
+            "ArubaConductorSensor": SUBENTRY_ID,
             "ArubaAPClientsSensor": SUBENTRY_ID,
             "ArubaAPConnectivity": SUBENTRY_ID,
             "ArubaClientAreaSensor": None,
@@ -1057,3 +1069,39 @@ class TestPlatformSetup:
         poll_listeners(coordinator)
 
         assert [e._serial for e in added] == ["TESTSN0001", "TESTSN0001"]
+
+
+class TestConductorSensor:
+    def test_names_the_conductor_on_the_control_device(self):
+        coordinator = fake_coordinator(
+            aps={
+                LOUNGE["serial"]: LOUNGE,
+                "TESTSN0002": ap("TESTSN0002", "KitchenAP", conductor=True),
+            }
+        )
+        sensor = ArubaConductorSensor(coordinator)
+
+        assert sensor.native_value == "KitchenAP"
+        assert sensor.available is True
+        assert sensor.unique_id == f"{ENTRY_ID}_conductor"
+        assert sensor.device_info["identifiers"] == {(DOMAIN, ENTRY_ID)}
+        assert not sensor.extra_state_attributes
+
+    def test_unknown_when_no_ap_is_marked(self):
+        assert ArubaConductorSensor(fake_coordinator()).native_value is None
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [{"last_update_success": False}, {"aps_ok": False}],
+        ids=["cluster-down", "ap-list-failed"],
+    )
+    def test_unavailable_when_the_ap_list_cant_be_read(self, overrides):
+        sensor = ArubaConductorSensor(fake_coordinator(**overrides))
+
+        assert sensor.available is False
+
+    @pytest.mark.usefixtures("dev_reg", "ent_reg")
+    def test_not_added_without_the_ap_option(self):
+        added = setup_platform(sensor_setup_entry, fake_coordinator(ap_devices=False))
+
+        assert not [e for e in added if isinstance(e, ArubaConductorSensor)]

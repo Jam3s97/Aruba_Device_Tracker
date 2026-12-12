@@ -43,6 +43,7 @@ from .const import (
 )
 from .coordinator import ArubaIAPCoordinator, _last_seen_store, _option
 from .utils import (
+    conductor_unique_id,
     device_in_subentry,
     device_only_in_entry,
     is_ap_device,
@@ -252,16 +253,18 @@ def _async_remove_ap_devices(hass: HomeAssistant, entry: ArubaConfigEntry) -> No
 
     Removing a device removes its entities, which covers the per-AP Clients
     sensors. The sensor platform is shared with Total clients and the network
-    sensors, so it isn't cleared by domain; Area sensors, which need AP
-    devices but have no device of their own, are removed by unique ID.
-    Tracker entities, the IAP control device and its entities (Total clients,
+    sensors, so it isn't cleared by domain. Area sensors, which need AP
+    devices but have no device of their own, and the Conductor sensor, which
+    is on the IAP device, are removed by unique ID. Tracker entities, the IAP
+    control device and its other entities (Total clients,
     the network sensors) are never touched.
     """
     _async_remove_area_sensors(hass, entry)
     ap_domains = {str(platform) for platform in AP_PLATFORMS}
+    conductor_id = conductor_unique_id(entry.entry_id)
     ent_reg = er.async_get(hass)
     for reg_entry in er.async_entries_for_config_entry(ent_reg, entry.entry_id):
-        if reg_entry.domain in ap_domains:
+        if reg_entry.domain in ap_domains or reg_entry.unique_id == conductor_id:
             ent_reg.async_remove(reg_entry.entity_id)
 
     dev_reg = dr.async_get(hass)

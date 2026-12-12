@@ -37,7 +37,7 @@ A custom integration for Home Assistant that tracks devices connected to Aruba I
 - **Auto-remove stale devices** - automatically remove entities for devices not seen for a configurable number of days
 - **Friendly name renaming** - rename any device via the HA entity registry
 - **Offline devices stay away** - devices that are away when HA restarts correctly restore their away state; no unavailable flash or "entity no longer provided" warnings
-- **Access points as devices** - each AP in your cluster appears as a device with a **Connectivity** sensor (is the AP online?) and a **Clients** sensor (how many devices are connected to it), plus a **Total clients** sensor for the whole cluster. See [Access Points](#access-points)
+- **Access points as devices** - each AP in your cluster appears as a device with a **Connectivity** sensor (is the AP online?) and a **Clients** sensor (how many devices are connected to it), plus **Total clients** and **Conductor** sensors for the whole cluster. See [Access Points](#access-points)
 - **Clients per network** - a sensor for each Wi-Fi network (SSID) on your controller, counting the devices connected to it. See [Clients per Network](#clients-per-network)
 - **Area sensors** - an optional sensor per device showing the area of the access point it's connected to. See [Area Sensors](#area-sensors)
 - **Diagnostics download** - one click gives you an anonymised file to attach to bug reports, with device names, MAC addresses, IP addresses, SSIDs and serial numbers removed. See [Reporting a Problem or a New AP Model](#reporting-a-problem-or-a-new-ap-model)
@@ -167,7 +167,10 @@ Each AP device has:
 - **Connectivity** - **Connected** while the AP is part of the cluster, **Disconnected** when it drops out of the cluster (for example, powered off or rebooting)
 - **Clients** - how many devices are connected to that AP right now
 
-The IAP device also gets a **Total clients** sensor for the whole cluster.
+The IAP device also gets:
+
+- **Total clients** - how many devices are connected across the whole cluster
+- **Conductor** - the name of the AP currently running the cluster (the Virtual Controller). It changes when another AP takes over, so its history shows every failover.
 
 **How quickly it updates.** In testing on a AP cluster, an AP that lost power dropped out of the cluster within 1–1½ minutes, so **Connectivity** shows **Disconnected** within about 2 minutes, counting the time until the next poll. A rebooting AP rejoins about 3 minutes after power returns, and shows **Connected** as soon as it does.
 
@@ -177,7 +180,7 @@ The IAP device also gets a **Total clients** sensor for the whole cluster.
 
 **Removing an AP for good.** An AP that goes offline keeps its device, so a reboot doesn't lose its name, area or customisations. To remove an AP you have retired, open its device page and choose **Delete**. Home Assistant only allows this once the AP is no longer in the cluster.
 
-**Turning it off** removes the AP devices and their sensors.
+**Turning it off** removes the AP devices and their sensors, and the **Conductor** sensor.
 Device trackers and **Total clients** are not touched.
 
 > [!NOTE]
@@ -253,7 +256,7 @@ This integration is designed so that a device sitting still costs **nothing**:
 
 What remains - `access_point`, `essid`, `ip_address`, `os`, `channel` - only changes when something actually changes: the device roams to another AP, gets a new IP, or switches band. So a device that stays connected to the same AP writes one row when it arrives and one when it leaves.
 
-The [access point](#access-points) and [network](#clients-per-network) sensors follow the same rule. They have no attributes, and only write a row when a count or an AP's connectivity actually changes. An [Area sensor](#area-sensors) writes a row each time its device moves to an access point in a different area, so a device that keeps switching between two access points in different areas writes more.
+The [access point](#access-points) and [network](#clients-per-network) sensors follow the same rule. They have no attributes, and only write a row when a count, an AP's connectivity or the conductor actually changes. An [Area sensor](#area-sensors) writes a row each time its device moves to an access point in a different area, so a device that keeps switching between two access points in different areas writes more.
 
 ## Default Away Timer Behaviour
 
