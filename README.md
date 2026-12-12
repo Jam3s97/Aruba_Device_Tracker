@@ -77,8 +77,11 @@ Aruba Device Tracker is in the Marketplace catalog, so there's no custom reposit
 - **Home Assistant 2026.10 or earlier:** open **HACS**, search for **Aruba Device Tracker**, choose **Download**, then restart Home Assistant
 
 ### Manual
-1. Copy the `custom_components/aruba_device_tracker` folder into your HA `config/custom_components/` directory
-2. Restart Home Assistant
+1. Download [`aruba_device_tracker.zip`](https://github.com/Jam3s97/Aruba_Device_Tracker/releases/latest/download/aruba_device_tracker.zip) from the latest release. Use this file, not the **Source code** downloads, which contain the whole repository
+2. Create the folder `config/custom_components/aruba_device_tracker/` and unzip the file into it
+3. Restart Home Assistant
+
+To update, delete the folder's contents, unzip the new release into it and restart. Deleting first makes sure no files from the old version are left behind.
 
 <!-- ha-marketplace:exclude-end -->
 
