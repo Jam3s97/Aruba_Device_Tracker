@@ -1,0 +1,109 @@
+name: Release
+
+# Pushing a tag such as v2.4.0 or v2.4.0-beta.1 runs lint, tests and
+# validation on the tagged commit, builds aruba_device_tracker.zip and creates
+# a draft release with the zip attached. A tag with a "-" (a beta) is marked as
+# a pre-release. Write the notes on the draft and publish it.
+#
+# Run it by hand with an existing tag to attach a zip to a release that has
+# none, or to replace its zip. The checks are skipped then, because that tag
+# has already been released.
+#
+# HACS installs the zip (zip_release in hacs.json), so every release HACS
+# offers must have one. The Marketplace page shows how often the latest
+# release's zip was downloaded.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to attach a zip to, such as v2.3.0"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+
+jobs:
+  lint:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/lint.yml
+
+  test:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/test.yml
+
+  validate:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/validate.yml
+
+  release:
+    name: Build zip and release
+    needs: [lint, test, validate]
+    # Skipped checks (a manual run) are fine; failed or cancelled ones are not.
+    if: >-
+      !cancelled()
+      && !contains(needs.*.result, 'failure')
+      && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      # Not ZIP: Info-ZIP reads $ZIP as extra command-line options.
+      ZIP_NAME: aruba_device_tracker.zip
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - name: Check the manifest version matches the tag
+        run: |
+          version="$(jq -r .version custom_components/aruba_device_tracker/manifest.json)"
+          if [ "v${version}" != "${TAG}" ]; then
+            echo "::error::manifest.json has version ${version}, but the tag is ${TAG}. Bump the version, or move the tag."
+            exit 1
+          fi
+
+      - name: Check hacs.json names this zip
+        # Not on a manual run: tags from before the switch to zips have no
+        # zip_release in their hacs.json.
+        if: github.event_name == 'push'
+        run: |
+          filename="$(jq -r .filename hacs.json)"
+          if [ "$(jq -r .zip_release hacs.json)" != "true" ] || [ "${filename}" != "${ZIP_NAME}" ]; then
+            echo "::error::hacs.json must have \"zip_release\": true and \"filename\": \"${ZIP_NAME}\"."
+            exit 1
+          fi
+
+      - name: Build the zip
+        # HACS unpacks the zip straight into custom_components/aruba_device_tracker/,
+        # so the integration's files go at the top of the zip, not in folders.
+        working-directory: custom_components/aruba_device_tracker
+        run: |
+          zip -r -X "${RUNNER_TEMP}/${ZIP_NAME}" . -x '*__pycache__*' '*.pyc'
+          unzip -l "${RUNNER_TEMP}/${ZIP_NAME}"
+
+      - name: Create the draft release, or add the zip to the existing one
+        run: |
+          if gh release view "${TAG}" > /dev/null 2>&1; then
+            gh release upload "${TAG}" "${RUNNER_TEMP}/${ZIP_NAME}" --clobber
+            echo "Attached ${ZIP_NAME} to the existing release ${TAG}." >> "${GITHUB_STEP_SUMMARY}"
+          else
+            prerelease=()
+            if [[ "${TAG}" == *-* ]]; then
+              prerelease=(--prerelease)
+            fi
+            gh release create "${TAG}" "${RUNNER_TEMP}/${ZIP_NAME}" \
+              --draft --verify-tag --title "${TAG}" --notes "" "${prerelease[@]}"
+            echo "Created a draft release for ${TAG} with ${ZIP_NAME}. Add the notes and publish it." >> "${GITHUB_STEP_SUMMARY}"
+          fi

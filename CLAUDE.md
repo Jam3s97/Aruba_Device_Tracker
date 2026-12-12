@@ -26,6 +26,17 @@ Linting is `ruff` with `select = ["ALL"]` (see `.ruff.toml`) — expect strict e
 
 Write release notes as markdown format in simple, plain English and follow the established README style. Use clear sections such as **Behaviour changes — read before upgrading**, **Breaking changes**, **New**, **Fixes**, and **Housekeeping** when they apply. Keep bullets short, focus on what users will notice, and avoid unnecessary implementation detail or jargon.
 
+## Releasing
+
+Releases are zips: `hacs.json` has `zip_release: true` and `filename: aruba_device_tracker.zip`, so HACS installs the zip attached to the release, not the files under the tag. The Marketplace page's "Downloaded N times" line is that zip's download count for the **latest** release only, so it starts again at 0 with every release.
+
+1. Bump `version` in `manifest.json` and merge it to `main`.
+2. Push a tag that matches it with a leading `v` (`v2.4.0`, or `v2.4.0-beta.1` for a beta).
+3. `.github/workflows/release.yml` runs lint, tests and validation on the tagged commit (it calls the other workflows through `workflow_call`), checks the manifest version matches the tag, builds the zip from `custom_components/aruba_device_tracker/` with its files at the top of the zip, and creates a **draft** release with the zip attached. A tag with a `-` is marked as a pre-release.
+4. Write the notes on the draft (see Release notes) and publish it.
+
+Never publish a release without its zip: HACS can't install it. To attach a zip to an existing release, or replace one, run the Release workflow by hand with the tag. That skips the checks, since the tag was already released. The job's env var is `ZIP_NAME`, not `ZIP`: Info-ZIP reads `$ZIP` as extra command-line options and wrote the zip to the wrong place.
+
 ## README
 
 The README is also shown on the integration's Marketplace page, under the Install button. From HA 2026.12 the Marketplace leaves out anything between `<!-- ha-marketplace:exclude-start -->` and `<!-- ha-marketplace:exclude-end -->` (GitHub hides the comments). The badges and the Installation section are wrapped this way, because the reader is already installing. Put new GitHub-only content (install steps, badges) inside a marked block; keep anything useful before or after installing, such as Requirements and Setup, outside.
