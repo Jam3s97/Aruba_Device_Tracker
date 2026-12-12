@@ -510,24 +510,24 @@ class ArubaNetworkClientsSensor(CoordinatorEntity["ArubaIAPCoordinator"], Sensor
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, coordinator: ArubaIAPCoordinator, profile: str) -> None:
-        """Initialise the sensor on the IAP control device."""
+        """
+        Initialise the sensor on the IAP control device.
+
+        Named after the network's broadcast SSID, or its profile name while
+        the network list is unknown. Fixed when the entity is created,
+        because HA caches an entity's name: a placeholder that changed later
+        would not rename it. An SSID renamed on the controller renames the
+        sensor after a restart or reload.
+        """
         super().__init__(coordinator)
         self._profile = profile
         entry = coordinator.config_entry
         self._attr_unique_id = network_unique_id(entry.entry_id, profile)
         self._attr_device_info = get_device_info(entry)
-
-    @property
-    def translation_placeholders(self) -> dict[str, str]:
-        """
-        Name the sensor after the network's broadcast SSID.
-
-        Read live rather than fixed at creation, so renaming the SSID on the
-        controller renames the sensor. Falls back to the profile name while
-        the network list is unknown.
-        """
-        network = self.coordinator.networks.get(self._profile)
-        return {"essid": network["essid"] if network else self._profile}
+        network = coordinator.networks.get(profile)
+        self._attr_translation_placeholders = {
+            "essid": network["essid"] if network else profile
+        }
 
     @property
     def available(self) -> bool:

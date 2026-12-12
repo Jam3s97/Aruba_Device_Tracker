@@ -211,7 +211,7 @@ The IAP device gets a **Clients on …** sensor for each Wi-Fi network configure
 
 - Every network configured on the controller gets a sensor, including ones nobody is connected to right now (they read 0).
 - A network that's **disabled** on the controller shows as unavailable.
-- A network you **delete** on the controller has its sensor removed. Renaming a network's SSID renames its sensor.
+- A network you **delete** on the controller has its sensor removed. Renaming a network's SSID renames its sensor the next time Home Assistant starts or the integration reloads. The entity ID stays the same.
 - The list of networks is read when Home Assistant starts and then every 30 minutes, so a newly added network appears within half an hour. The counts update on every poll.
 
 This works whether or not **Access points as devices** is turned on.
