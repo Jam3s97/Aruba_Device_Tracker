@@ -1,5 +1,7 @@
 {
     "name": "Aruba Device Tracker",
     "homeassistant": "2026.3.2",
-    "hacs": "2.0.5"
+    "hacs": "2.0.5",
+    "zip_release": true,
+    "filename": "aruba_device_tracker.zip"
 }
