@@ -12,6 +12,9 @@
     "@Jam3s97"
   ],
   "config_flow": true,
+  "connectivity": [
+    "network"
+  ],
   "documentation": "https://github.com/Jam3s97/Aruba_Device_Tracker",
   "integration_type": "hub",
   "iot_class": "local_polling",
