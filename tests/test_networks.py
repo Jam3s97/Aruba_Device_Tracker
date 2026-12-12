@@ -235,13 +235,25 @@ class TestNetworkSensor:
 
         assert sensor.translation_placeholders == {"essid": "VisitorNet"}
 
-    def test_name_follows_an_ssid_rename(self):
+    def test_name_is_fixed_when_the_sensor_is_built(self):
+        """
+        HA caches the name, so an SSID rename waits for a restart or reload.
+
+        A sensor built after the rename is named after the new SSID.
+        """
         coordinator = network_coordinator()
         sensor = ArubaNetworkClientsSensor(coordinator, "Visitors")
 
         coordinator.networks = as_dict(network("Visitors", "Guests"))
 
-        assert sensor.translation_placeholders == {"essid": "Guests"}
+        assert sensor.translation_placeholders == {"essid": "VisitorNet"}
+        rebuilt = ArubaNetworkClientsSensor(coordinator, "Visitors")
+        assert rebuilt.translation_placeholders == {"essid": "Guests"}
+
+    def test_named_after_the_profile_while_networks_are_unknown(self):
+        sensor = ArubaNetworkClientsSensor(network_coordinator(networks={}), "Visitors")
+
+        assert sensor.translation_placeholders == {"essid": "Visitors"}
 
     def test_quiet_network_reads_zero(self):
         sensor = ArubaNetworkClientsSensor(network_coordinator(), "Visitors")
