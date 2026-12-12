@@ -63,6 +63,11 @@ def network_unique_id(entry_id: str, profile: str) -> str:
     return f"{entry_id}_network_{profile}"
 
 
+def conductor_unique_id(entry_id: str) -> str:
+    """Return the entity-registry unique ID for the Conductor sensor."""
+    return f"{entry_id}_conductor"
+
+
 def find_ap_device(
     dev_reg: dr.DeviceRegistry, entry_id: str, serial: str
 ) -> DeviceEntry | None:

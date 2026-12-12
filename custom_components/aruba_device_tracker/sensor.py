@@ -2,9 +2,10 @@
 Sensor platform — client counts, and the area each tracked client is in.
 
 Total clients and one Clients sensor per configured network sit on the IAP
-control device and always exist. The per-AP Clients sensors and the per-client
-Area sensors are only added while the AP-devices option is on. Every count
-comes from the client list, so it always agrees with the trackers.
+control device and always exist. The Conductor sensor, the per-AP Clients
+sensors and the per-client Area sensors are only added while the AP-devices
+option is on, because they need 'show aps'. Every count comes from the client
+list, so it always agrees with the trackers.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from .const import CONF_TRACK_NEW, DEFAULT_TRACK_NEW, DOMAIN
 from .entity import ArubaAPEntity, async_setup_ap_entities
 from .utils import (
     area_unique_id,
+    conductor_unique_id,
     find_ap_device,
     get_device_info,
     is_area_unique_id,
@@ -58,6 +60,10 @@ async def async_setup_entry(
     )
     _async_setup_network_sensors(hass, entry, async_add_entities)
     if coordinator.ap_devices:
+        async_add_entities(
+            [ArubaConductorSensor(coordinator)],
+            config_subentry_id=coordinator.ap_subentry_id,
+        )
         async_setup_ap_entities(hass, entry, async_add_entities, ArubaAPClientsSensor)
     if coordinator.area_sensors:
         _async_setup_area_sensors(hass, entry, async_add_entities)
@@ -356,6 +362,39 @@ class ArubaAPClientsSensor(ArubaAPEntity, SensorEntity):
     def native_value(self) -> int | None:
         """Return the number of connected clients."""
         return self.coordinator.ap_client_counts.get(self._serial)
+
+
+class ArubaConductorSensor(CoordinatorEntity["ArubaIAPCoordinator"], SensorEntity):
+    """
+    The name of the access point currently acting as the cluster's conductor.
+
+    On the IAP control device. It changes only on a failover (or an AP
+    rename), so history shows every change of conductor.
+    """
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "conductor"
+    _attr_icon = "mdi:crown"
+
+    def __init__(self, coordinator: ArubaIAPCoordinator) -> None:
+        """Initialise the sensor on the IAP control device."""
+        super().__init__(coordinator)
+        entry = coordinator.config_entry
+        self._attr_unique_id = conductor_unique_id(entry.entry_id)
+        self._attr_device_info = get_device_info(entry)
+
+    @property
+    def available(self) -> bool:
+        """Return whether the AP list is current."""
+        return super().available and self.coordinator.aps_ok
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the conductor's name, or None if no AP is marked as it."""
+        return next(
+            (ap["name"] for ap in self.coordinator.aps.values() if ap["is_conductor"]),
+            None,
+        )
 
 
 class ArubaNetworkClientsSensor(CoordinatorEntity["ArubaIAPCoordinator"], SensorEntity):
