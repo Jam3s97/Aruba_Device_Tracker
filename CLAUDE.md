@@ -13,6 +13,7 @@ scripts/setup    # install runtime + test deps (requirements.txt, requirements-t
 scripts/develop  # run a local HA instance with this integration loaded, config in ./config/
 scripts/lint     # ruff format . && ruff check . --fix
 scripts/test     # pytest tests/ -v
+scripts/release-notes v2.4.0  # print a version's release notes from CHANGELOG.md
 scripts/demo/run # demo HA against a fake IAP with made-up data, config in ./config/demo/
 ```
 
@@ -24,18 +25,21 @@ Linting is `ruff` with `select = ["ALL"]` (see `.ruff.toml`) — expect strict e
 
 ## Release notes
 
-Write release notes as markdown format in simple, plain English and follow the established README style. Use clear sections such as **Behaviour changes — read before upgrading**, **Breaking changes**, **New**, **Fixes**, and **Housekeeping** when they apply. Keep bullets short, focus on what users will notice, and avoid unnecessary implementation detail or jargon.
+Release notes live in `CHANGELOG.md` (see Releasing). Write them as markdown format in simple, plain English and follow the established README style. Use clear sections such as **Behaviour changes — read before upgrading**, **Breaking changes**, **New**, **Fixes**, and **Housekeeping** when they apply. Keep bullets short, focus on what users will notice, and avoid unnecessary implementation detail or jargon.
 
 ## Releasing
 
 Releases are zips: `hacs.json` has `zip_release: true` and `filename: aruba_device_tracker.zip`, so HACS installs the zip attached to the release, not the files under the tag. The Marketplace page's "Downloaded N times" line is that zip's download count for the **latest** release only, so it starts again at 0 with every release.
 
-1. Bump `version` in `manifest.json` and merge it to `main`.
-2. Push a tag that matches it with a leading `v` (`v2.4.0`, or `v2.4.0-beta.1` for a beta).
-3. `.github/workflows/release.yml` runs lint, tests and validation on the tagged commit (it calls the other workflows through `workflow_call`), checks the manifest version matches the tag, builds the zip from `custom_components/aruba_device_tracker/` with its files at the top of the zip, and creates a **draft** release with the zip attached. A tag with a `-` is marked as a pre-release.
-4. Write the notes on the draft (see Release notes) and publish it.
+1. In one PR, bump `version` in `manifest.json` and add its notes to the top of `CHANGELOG.md` under `## v<version>` (anything after the tag on that line, such as ` - 2026-12-20`, is ignored). The notes' own headings are **one level deeper** than on the release page (`### New`), so they sit under the version heading. Write them following Release notes above. The **Validate** workflow's changelog job fails a PR whose manifest version has no section.
+2. Merge it, then push a tag that matches with a leading `v` (`v2.4.0`, or `v2.4.0-beta.1` for a beta).
+3. `.github/workflows/release.yml` runs lint, tests and validation on the tagged commit (it calls the other workflows through `workflow_call`), checks the manifest version matches the tag, reads the notes with `scripts/release-notes <tag>`, builds the zip from `custom_components/aruba_device_tracker/` with its files at the top of the zip, and **publishes** the release. It is created as a draft with the zip and then published, so it is never public without the zip. A tag with a `-` is marked as a pre-release.
 
-Never publish a release without its zip: HACS can't install it. To attach a zip to an existing release, or replace one, run the Release workflow by hand with the tag. That skips the checks, since the tag was already released. The job's env var is `ZIP_NAME`, not `ZIP`: Info-ZIP reads `$ZIP` as extra command-line options and wrote the zip to the wrong place.
+`scripts/release-notes` prints a tag's section with its headings moved back up one level, and adds the star footer to stable releases, so the footer isn't written in `CHANGELOG.md`. It fails if the section is missing or empty. `CHANGELOG.md` was built from every release published up to v2.3.0, and each one round-trips through the script exactly (line endings and trailing spaces aside). Notes edited on GitHub after publishing need the same edit in `CHANGELOG.md`.
+
+The same steps, with the commands, are in CONTRIBUTING.md's **Releasing (maintainers)** section, for the maintainer. Keep the two in step.
+
+Never publish a release without its zip: HACS can't install it. To attach a zip to an existing release, or replace one, run the Release workflow by hand with the tag. That skips the checks and leaves the notes alone, since the tag was already released. A manual run with a tag that has no release fails: push the tag instead. The job's env var is `ZIP_NAME`, not `ZIP`: Info-ZIP reads `$ZIP` as extra command-line options and wrote the zip to the wrong place.
 
 ## README
 
