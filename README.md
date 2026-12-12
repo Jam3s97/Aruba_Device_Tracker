@@ -14,6 +14,8 @@ A custom integration for Home Assistant that tracks devices connected to Aruba I
 > [!NOTE]
 > This is a modern replacement for Home Assistant's built-in `aruba` integration, which is deprecated and polls Instant APs over SSH. This integration instead uses the IAP's local REST API (config flow, no YAML, no SSH).
 
+<img width="800" alt="The integration page, listing the controller and each access point with its model and area" src="https://raw.githubusercontent.com/Jam3s97/Aruba_Device_Tracker/main/images/integration-page.png" />
+
 ## Features
 
 - **Device Tracker** - marks devices home/away based on Wi-Fi association
@@ -43,6 +45,10 @@ A custom integration for Home Assistant that tracks devices connected to Aruba I
 - **Area sensors** - an optional sensor per device showing the area of the access point it's connected to. See [Area Sensors](#area-sensors)
 - **Diagnostics download** - one click gives you an anonymised file to attach to bug reports, with device names, MAC addresses, IP addresses, SSIDs and serial numbers removed. See [Reporting a Problem or a New AP Model](#reporting-a-problem-or-a-new-ap-model)
 - **AP outages show as unavailable** - a single failed poll is ignored and the last known state is kept. If the IAP fails to answer 3 polls in a row, trackers become `unavailable` (rather than showing stale home/away) until it responds again. The outage and the recovery are each logged once. A device that has simply left is always `not_home`, never `unavailable`
+
+A device tracker's attributes while it's home:
+
+<img width="471" alt="A phone's device tracker attributes: access point, channel, network, host name, IP address, MAC address and operating system" src="https://raw.githubusercontent.com/Jam3s97/Aruba_Device_Tracker/main/images/tracker-attributes.png" />
 
 ## Requirements
 
@@ -180,6 +186,8 @@ If you'd rather keep private addresses on, add both trackers to the same [person
 
 Each access point in your cluster becomes a device in Home Assistant, named as it is on the controller (for example *LoungeAP*), with its model and serial number. On the integration's page they're listed together with the IAP device under a **Controller and access points** group.
 
+<img width="800" alt="An access point's device page, with its model, serial number, area, Clients and Connectivity sensors, and a channel sensor for each radio" src="https://raw.githubusercontent.com/Jam3s97/Aruba_Device_Tracker/main/images/access-point-device.png" />
+
 Each AP device has:
 
 - **Connectivity** - **Connected** while the AP is part of the cluster, **Disconnected** when it drops out of the cluster (for example, powered off or rebooting)
@@ -219,6 +227,8 @@ This works whether or not **Access points as devices** is turned on.
 ## Area Sensors
 
 Every **enabled** device tracker also gets an **Area** sensor, for example *Jo's phone area*. It shows the area of the access point the device is connected to. These sensors are **turned off by default**: enable the ones you want, usually just phones and tablets, from the device's entity settings (**Settings → Entities**, search for "area", open one and turn on **Enabled**).
+
+<img width="471" alt="A phone's Area sensor history, showing it moving from the bedroom to the hallway to the kitchen" src="https://raw.githubusercontent.com/Jam3s97/Aruba_Device_Tracker/main/images/area-sensor-history.png" />
 
 A tracker that's disabled has no Area sensor. When you enable a tracker, its Area sensor appears shortly after, once Home Assistant has reloaded the integration. If you disable a tracker, its Area sensor is removed.
 
