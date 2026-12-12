@@ -113,8 +113,11 @@ def _async_setup_area_sensors(
         tracker = _tracker(mac)
         if tracker is not None:
             return tracker.disabled_by is None
-        # Not registered yet: it's about to be created, and is created
-        # enabled only while Track new devices is on.
+        # Not registered yet: it's about to be created, unless the filter
+        # excludes it, and is created enabled only while Track new devices
+        # is on.
+        if coordinator.is_excluded(mac, (coordinator.data or {}).get(mac)):
+            return False
         return bool(
             entry.options.get(
                 CONF_TRACK_NEW, entry.data.get(CONF_TRACK_NEW, DEFAULT_TRACK_NEW)

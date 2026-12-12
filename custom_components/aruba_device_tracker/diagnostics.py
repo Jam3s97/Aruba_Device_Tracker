@@ -32,6 +32,7 @@ from .aruba_client import (
     _find_columns,
     _is_rule,
 )
+from .const import CONF_EXCLUDED_ESSIDS, CONF_EXCLUDED_MACS
 from .utils import radio_band
 
 if TYPE_CHECKING:
@@ -42,6 +43,8 @@ if TYPE_CHECKING:
     from . import ArubaConfigEntry
 
 TO_REDACT = {CONF_HOST, CONF_USERNAME, CONF_PASSWORD}
+# The filter lists name the user's own networks and devices.
+OPTIONS_TO_REDACT = {CONF_EXCLUDED_ESSIDS, CONF_EXCLUDED_MACS}
 
 SHOW_APS = "show aps"
 SHOW_CLIENTS = "show clients"
@@ -240,7 +243,7 @@ async def async_get_config_entry_diagnostics(
             "version": entry.version,
             "minor_version": entry.minor_version,
             "data": async_redact_data(dict(entry.data), TO_REDACT),
-            "options": dict(entry.options),
+            "options": async_redact_data(dict(entry.options), OPTIONS_TO_REDACT),
         },
         "coordinator": {
             "last_update_success": coordinator.last_update_success,

@@ -22,6 +22,17 @@ CONF_CLEANUP_DAYS = "cleanup_days"
 CONF_VERIFY_SSL = "verify_ssl"
 CONF_ENABLE_AP_DEVICES = "enable_ap_devices"
 CONF_ENABLE_AREA_SENSORS = "enable_area_sensors"
+# Clients that never get a new tracker: by network (broadcast SSID, as
+# clients report it) or by MAC. Set under Configure, read at use.
+CONF_EXCLUDED_ESSIDS = "excluded_essids"
+CONF_EXCLUDED_MACS = "excluded_macs"
+# The Configure sections holding the filter fields. Only the form is nested:
+# the values are saved as top-level options.
+SECTION_EXCLUDED_NETWORKS = "excluded_networks"
+SECTION_EXCLUDED_DEVICES = "excluded_devices"
+# A one-time action in Configure, never saved: remove the trackers of devices
+# connected to the excluded networks at the moment the form is saved.
+CONF_REMOVE_EXCLUDED_TRACKERS = "remove_excluded_trackers"
 
 DEFAULT_TRACK_NEW = False
 DEFAULT_SCAN_INTERVAL = 30  # seconds

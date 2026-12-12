@@ -217,7 +217,7 @@ class TestLastOutputs:
 class TestDownload:
     @pytest.fixture
     def download(self, raw_output):
-        def _download(*, with_aps: bool = True):
+        def _download(*, with_aps: bool = True, options=None):
             outputs = {
                 "show clients": raw_output("show_clients_real.txt"),
                 "show network": raw_output("show_network_real.txt"),
@@ -250,7 +250,7 @@ class TestDownload:
                     "password": "hunter2",
                     "verify_ssl": False,
                 },
-                options={"scan_interval": 30},
+                options=options or {"scan_interval": 30},
             )
             return asyncio.run(
                 diagnostics.async_get_config_entry_diagnostics(SimpleNamespace(), entry)
@@ -317,6 +317,21 @@ class TestDownload:
         assert len(summary) == 7
         assert all(n["essid"].startswith("net-") for n in summary)
         assert {n["clients_counted"] for n in summary} == {2}
+
+    def test_the_tracker_filter_lists_are_redacted(self, download):
+        result = download(
+            options={
+                "scan_interval": 30,
+                "excluded_essids": ["HomeIoT"],
+                "excluded_macs": ["aa:bb:cc:dd:ee:01"],
+            }
+        )
+
+        assert result["entry"]["options"] == {
+            "scan_interval": 30,
+            "excluded_essids": "**REDACTED**",
+            "excluded_macs": "**REDACTED**",
+        }
 
     def test_access_points_show_each_radios_channel_and_band(self, download):
         result = download()

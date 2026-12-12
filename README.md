@@ -38,6 +38,7 @@ A custom integration for Home Assistant that tracks devices connected to Aruba I
 - **Friendly name renaming** - rename any device via the HA entity registry
 - **Offline devices stay away** - devices that are away when HA restarts correctly restore their away state; no unavailable flash or "entity no longer provided" warnings
 - **Access points as devices** - each AP in your cluster appears as a device with a **Connectivity** sensor (is the AP online?), a **Clients** sensor (how many devices are connected to it) and a channel sensor for each radio, plus **Total clients** and **Conductor** sensors for the whole cluster. See [Access Points](#access-points)
+- **Exclude networks or devices** - stop devices on an IoT or guest network, or devices you pick, from getting trackers. See [Excluding Networks or Devices](#excluding-networks-or-devices)
 - **Clients per network** - a sensor for each Wi-Fi network (SSID) on your controller, counting the devices connected to it. See [Clients per Network](#clients-per-network)
 - **Area sensors** - an optional sensor per device showing the area of the access point it's connected to. See [Area Sensors](#area-sensors)
 - **Diagnostics download** - one click gives you an anonymised file to attach to bug reports, with device names, MAC addresses, IP addresses, SSIDs and serial numbers removed. See [Reporting a Problem or a New AP Model](#reporting-a-problem-or-a-new-ap-model)
@@ -102,7 +103,24 @@ The poll interval, track new devices toggle, and stale device cleanup settings a
 
 Turning **Track new devices** on from the switch or **Configure** also enables trackers that were created disabled while it was off. Trackers you disabled yourself stay disabled.
 
+**Excluded networks** and **Excluded devices** are also under **Configure**. See [Excluding Networks or Devices](#excluding-networks-or-devices).
+
 **Access points as devices** and **Area sensors** are also under **Configure**. They are the only settings that reload the integration when you change them, because they add or remove a set of devices and entities. Your trackers are not affected.
+
+## Excluding Networks or Devices
+
+Two sections under **Configure**, **Excluded networks** and **Excluded devices**, keep devices you don't care about out of your trackers. Changes apply when you save, without a reload.
+
+- **Networks** (under **Excluded networks**) - a device that connects to a ticked network gets no tracker. Use it if you don't want trackers for a specific SSID (e.g. an IoT or guest network). A device that already has a tracker keeps it, so a phone that joins the guest network is still tracked.
+- **Also remove existing trackers on these networks** (under **Excluded networks**) - tick this to clear out the trackers a network already has. When you save, it removes the trackers (and Area sensors) of the devices connected to the excluded networks at that moment, once. It isn't remembered, so it never removes anything later. Devices that are away at the time are left alone.
+
+  > [!WARNING]
+  > A phone connected to one of those networks loses its tracker too, and Home Assistant also takes a removed tracker off its person. If any tracker to be removed belongs to a person, you're shown which ones and asked to confirm; close the dialog to cancel without saving. If the phone later joins another network its tracker comes back, with the same entity ID and history, but you have to add it to the person again by hand.
+
+  You can also delete a tracker yourself from **Settings → Entities** while its device is connected to an excluded network, and it won't be recreated.
+- **Excluded devices** - these devices never get a tracker, on any network, and any tracker they already have is removed (with its Area sensor, and from any person it belongs to). If a tracker to be removed belongs to a person, you're asked to confirm first. Pick from the devices seen so far, or type a MAC address.
+
+Excluded devices still count in **Total clients**, the access points' **Clients** sensors and the **Clients on …** sensors, because they are still using your Wi-Fi.
 
 ## Changing the IP Address or Credentials
 

@@ -770,6 +770,10 @@ class TestSetupFlowAsksAboutAPs:
         assert result["data"]["enable_area_sensors"] is True
 
 
+# What the options flow saves for the tracker filter when nothing is excluded.
+NO_FILTER = {"excluded_essids": [], "excluded_macs": []}
+
+
 class TestOptionsFlowReload:
     def run(self, current_options, user_input):
         events: list[tuple] = []
@@ -802,11 +806,12 @@ class TestOptionsFlowReload:
         user_input = {**BASE_OPTIONS, "enable_ap_devices": False}
 
         events, result = self.run({}, user_input)
+        saved = {**user_input, **NO_FILTER}
 
         # Saved before the reload is scheduled, because HA starts the reload
         # task eagerly and it must see the new value.
-        assert events == [("save", user_input), ("reload", ENTRY_ID)]
-        assert result["data"] == user_input
+        assert events == [("save", saved), ("reload", ENTRY_ID)]
+        assert result["data"] == saved
 
     def test_turning_area_sensors_on_saves_then_reloads(self):
         user_input = {
@@ -817,7 +822,7 @@ class TestOptionsFlowReload:
 
         events, _ = self.run({}, user_input)
 
-        assert events == [("save", user_input), ("reload", ENTRY_ID)]
+        assert events == [("save", {**user_input, **NO_FILTER}), ("reload", ENTRY_ID)]
 
     def test_other_changes_do_not_reload(self):
         events, _ = self.run(
@@ -862,6 +867,9 @@ def fake_coordinator(**overrides):
     coordinator.async_add_removal_listener = lambda cb: (
         coordinator.removal_listeners.append(cb) or (lambda: None)
     )
+    # The tracker filter: nothing excluded (test_tracker_filter.py covers it).
+    coordinator.is_excluded = lambda _mac, _client: False
+    coordinator.has_tracker = lambda _mac: False
     for key, value in overrides.items():
         setattr(coordinator, key, value)
     return coordinator

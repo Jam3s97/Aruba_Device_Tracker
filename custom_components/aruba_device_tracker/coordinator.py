@@ -34,6 +34,8 @@ from .const import (
     CLEANUP_INTERVAL_HOURS,
     CONF_CLEANUP_DAYS,
     CONF_CLEANUP_ENABLED,
+    CONF_EXCLUDED_ESSIDS,
+    CONF_EXCLUDED_MACS,
     DEFAULT_CLEANUP_DAYS,
     DEFAULT_CLEANUP_ENABLED,
     DEFAULT_SCAN_INTERVAL,
@@ -51,7 +53,7 @@ from .utils import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
 
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
@@ -270,12 +272,20 @@ class ArubaIAPCoordinator(DataUpdateCoordinator[dict[str, ArubaClientData]]):
         self._failed_polls = 0
 
         # Update last-seen timestamps for every device currently online. MACs
-        # are already format_mac-normalised by the client.
+        # are already format_mac-normalised by the client. A device the
+        # filter excludes is only remembered while it has a tracker: last-seen
+        # is what trackers are seeded from at startup, so remembering it
+        # would create one (or bring back one the user deleted).
         if result:
             now_iso = datetime.now(tz=UTC).isoformat()
-            for mac in result:
-                self.last_seen[mac] = now_iso
+            for mac, client in result.items():
+                if self.is_excluded(mac, client) and not self.has_tracker(mac):
+                    self.last_seen.pop(mac, None)
+                else:
+                    self.last_seen[mac] = now_iso
             self._async_schedule_save()
+
+        self.async_remove_excluded_macs()
 
         if self.ap_devices:
             await self._async_update_aps(result)
@@ -463,6 +473,136 @@ class ArubaIAPCoordinator(DataUpdateCoordinator[dict[str, ArubaClientData]]):
         return counts
 
     # ------------------------------------------------------------------
+    # Tracker filter
+    # ------------------------------------------------------------------
+
+    @property
+    def excluded_macs(self) -> set[str]:
+        """Return the MACs that never get a tracker (normalised by the form)."""
+        return set(_option(self.config_entry, CONF_EXCLUDED_MACS, []))
+
+    @property
+    def excluded_essids(self) -> set[str]:
+        """Return the networks whose new devices get no tracker."""
+        return set(_option(self.config_entry, CONF_EXCLUDED_ESSIDS, []))
+
+    def is_excluded(self, mac: str, client: ArubaClientData | None) -> bool:
+        """
+        Return True if the filter says ``mac`` should get no new tracker.
+
+        ``client`` is the device's live data, None while it is away, when
+        only the MAC list applies. Read from the options on every call, so a
+        change under Configure applies without a reload.
+        """
+        if mac in self.excluded_macs:
+            return True
+        essids = self.excluded_essids
+        return bool(essids) and client is not None and client["essid"] in essids
+
+    def has_tracker(self, mac: str) -> bool:
+        """Return True if this entry has a tracker registered for ``mac``."""
+        return self.tracker_entity_id(mac) is not None
+
+    def tracker_entity_id(self, mac: str) -> str | None:
+        """Return the entity ID of this entry's tracker for ``mac``, if any."""
+        return er.async_get(self.hass).async_get_entity_id(
+            "device_tracker",
+            DOMAIN,
+            tracker_unique_id(self.config_entry.entry_id, mac),
+        )
+
+    @callback
+    def trackers_on_networks(self, essids: Iterable[str]) -> dict[str, str]:
+        """
+        Return the trackers of devices connected to ``essids`` right now.
+
+        Maps MAC to tracker entity ID. Only devices connected at this moment
+        are known to be on those networks, so away devices are never listed.
+        """
+        networks = set(essids)
+        trackers: dict[str, str] = {}
+        for mac, client in (self.data or {}).items():
+            if client["essid"] in networks and (
+                entity_id := self.tracker_entity_id(mac)
+            ):
+                trackers[mac] = entity_id
+        return trackers
+
+    @callback
+    def async_remove_trackers_on_networks(self, essids: Iterable[str]) -> int:
+        """
+        Remove the trackers of devices connected to ``essids`` right now.
+
+        The one-time clean-up the options flow offers when networks are
+        excluded (see trackers_on_networks). Their last-seen entries go too,
+        so the next poll doesn't bring them back. Returns how many devices
+        were removed.
+        """
+        macs = set(self.trackers_on_networks(essids))
+        if macs:
+            self._async_remove_clients(macs, "it is on an excluded network")
+        return len(macs)
+
+    @callback
+    def async_remove_excluded_macs(self, macs: Iterable[str] | None = None) -> None:
+        """
+        Remove the trackers of excluded MACs, and forget those devices.
+
+        ``macs`` defaults to the saved list. The options flow passes the list
+        it is about to save, so a device's tracker goes when the user saves,
+        as the confirmation says. This also runs every poll, which covers a
+        list saved while the entry wasn't loaded. The list is short, so the
+        check costs little. Excluded networks never remove anything: a
+        tracked phone that joins the guest network stays tracked.
+        """
+        stale = {
+            mac
+            for mac in (self.excluded_macs if macs is None else macs)
+            if mac in self.last_seen or self.has_tracker(mac)
+        }
+        if stale:
+            self._async_remove_clients(stale, "it is on the excluded list")
+
+    @callback
+    def _async_remove_clients(self, macs: Iterable[str], reason: str) -> None:
+        """
+        Remove the tracker and Area sensor of each MAC, and forget it.
+
+        Shared by stale-device cleanup and the MAC filter. Removal listeners
+        are told, so the device tracker platform creates a new entity if a
+        device comes back and is allowed one.
+        """
+        registry = er.async_get(self.hass)
+        entry_id = self.config_entry.entry_id
+        removed = set(macs)
+        for mac in removed:
+            # By the entry-scoped unique ID, so another AP's entity for the
+            # same MAC can never match here.
+            entity_id = registry.async_get_entity_id(
+                "device_tracker", DOMAIN, tracker_unique_id(entry_id, mac)
+            )
+            if entity_id is not None:
+                registry.async_remove(entity_id)
+                LOGGER.info(
+                    "Aruba Device Tracker: removed %s (%s) because %s",
+                    mac,
+                    entity_id,
+                    reason,
+                )
+            # The client's Area sensor goes with its tracker.
+            area_entity_id = registry.async_get_entity_id(
+                "sensor", DOMAIN, area_unique_id(entry_id, mac)
+            )
+            if area_entity_id is not None:
+                registry.async_remove(area_entity_id)
+            self.last_seen.pop(mac, None)
+
+        if removed:
+            self._async_schedule_save()
+            for listener in list(self._removal_listeners):
+                listener(removed)
+
+    # ------------------------------------------------------------------
     # Stale device cleanup
     # ------------------------------------------------------------------
 
@@ -498,10 +638,9 @@ class ArubaIAPCoordinator(DataUpdateCoordinator[dict[str, ArubaClientData]]):
         self._last_cleanup = now
 
         threshold = now - timedelta(days=self.cleanup_days)
-        registry = er.async_get(self.hass)
-        removed: set[str] = set()
+        stale: set[str] = set()
 
-        for mac, last_seen_iso in list(self.last_seen.items()):
+        for mac, last_seen_iso in self.last_seen.items():
             try:
                 last_seen_dt = datetime.fromisoformat(last_seen_iso)
             except ValueError:
@@ -513,44 +652,16 @@ class ArubaIAPCoordinator(DataUpdateCoordinator[dict[str, ArubaClientData]]):
                 )
                 continue
 
-            if last_seen_dt >= threshold:
-                continue
+            if last_seen_dt < threshold:
+                stale.add(mac)
 
-            # Device is stale — find and remove its entity registry entry. The
-            # unique ID is entry-scoped, so another AP's entity for the same
-            # MAC can never match here.
-            entity_id = registry.async_get_entity_id(
-                "device_tracker",
-                DOMAIN,
-                tracker_unique_id(self.config_entry.entry_id, mac),
+        if stale:
+            self._async_remove_clients(
+                stale, f"it has not been seen for {self.cleanup_days} days"
             )
-            if entity_id is not None:
-                registry.async_remove(entity_id)
-                LOGGER.info(
-                    "Aruba Device Tracker: removed stale device %s (%s)"
-                    " — not seen since %s",
-                    mac,
-                    entity_id,
-                    last_seen_iso,
-                )
-
-            # The client's Area sensor goes with its tracker.
-            area_entity_id = registry.async_get_entity_id(
-                "sensor", DOMAIN, area_unique_id(self.config_entry.entry_id, mac)
-            )
-            if area_entity_id is not None:
-                registry.async_remove(area_entity_id)
-
-            del self.last_seen[mac]
-            removed.add(mac)
-
-        if removed:
-            self._async_schedule_save()
-            for listener in list(self._removal_listeners):
-                listener(removed)
             LOGGER.info(
                 "Aruba Device Tracker: stale device cleanup removed %d device(s)",
-                len(removed),
+                len(stale),
             )
         else:
             LOGGER.debug(

@@ -90,8 +90,16 @@ async def async_setup_entry(
         for mac in macs:
             if mac in tracked:
                 continue
+            client = (coordinator.data or {}).get(mac)
+            if coordinator.is_excluded(mac, client) and not coordinator.has_tracker(
+                mac
+            ):
+                # Filtered out under Configure. Not recorded as tracked, so a
+                # device that moves to a network that isn't excluded is
+                # looked at again. One that already has a tracker keeps it.
+                continue
             tracked.add(mac)
-            client_data = (coordinator.data or {}).get(mac) or {}
+            client_data = client or {}
             # Prefer: live IAP name -> registry stored name -> bare MAC
             initial_name = (
                 client_data.get("name")
