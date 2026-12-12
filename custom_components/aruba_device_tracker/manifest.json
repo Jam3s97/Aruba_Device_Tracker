@@ -5,7 +5,8 @@
     "person"
   ],
   "categories": [
-    "presence_location.network_presence"
+    "presence_location.network_presence",
+    "computers_network.routers_network"
   ],
   "codeowners": [
     "@Jam3s97"
