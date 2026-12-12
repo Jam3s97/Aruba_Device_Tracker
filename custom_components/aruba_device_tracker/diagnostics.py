@@ -32,6 +32,8 @@ from .aruba_client import (
     _find_columns,
     _is_rule,
 )
+from .const import CONF_EXCLUDED_ESSIDS, CONF_EXCLUDED_MACS
+from .utils import radio_band
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -41,6 +43,8 @@ if TYPE_CHECKING:
     from . import ArubaConfigEntry
 
 TO_REDACT = {CONF_HOST, CONF_USERNAME, CONF_PASSWORD}
+# The filter lists name the user's own networks and devices.
+OPTIONS_TO_REDACT = {CONF_EXCLUDED_ESSIDS, CONF_EXCLUDED_MACS}
 
 SHOW_APS = "show aps"
 SHOW_CLIENTS = "show clients"
@@ -239,7 +243,7 @@ async def async_get_config_entry_diagnostics(
             "version": entry.version,
             "minor_version": entry.minor_version,
             "data": async_redact_data(dict(entry.data), TO_REDACT),
-            "options": dict(entry.options),
+            "options": async_redact_data(dict(entry.options), OPTIONS_TO_REDACT),
         },
         "coordinator": {
             "last_update_success": coordinator.last_update_success,
@@ -259,6 +263,12 @@ async def async_get_config_entry_diagnostics(
                 "name": scrubber.placeholder("ap", ap["name"]),
                 "model": ap["model"],
                 "is_conductor": ap["is_conductor"],
+                # With the band each radio's sensor is named after, so a
+                # wrongly named one can be told from the download.
+                "radios": [
+                    {"channel": channel, "band": radio_band(slot, channel, ap["model"])}
+                    for slot, channel in enumerate(ap["channels"])
+                ],
                 "clients_reported": ap["clients"],
                 "clients_counted": coordinator.ap_client_counts.get(serial),
             }

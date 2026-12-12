@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from homeassistant.const import CONF_HOST
@@ -66,6 +67,32 @@ def network_unique_id(entry_id: str, profile: str) -> str:
 def conductor_unique_id(entry_id: str) -> str:
     """Return the entity-registry unique ID for the Conductor sensor."""
     return f"{entry_id}_conductor"
+
+
+# Models with a 6 GHz radio: AP-6xx (Wi-Fi 6E) and AP-7xx (Wi-Fi 7). On a
+# three-radio one of these the third radio is 6 GHz; on other three-radio
+# models it is a second 5 GHz radio.
+_SIX_GHZ_MODEL_REGEX = re.compile(r"AP-[67]\d\d", re.IGNORECASE)
+_LEADING_NUMBER_REGEX = re.compile(r"\d+")
+_MAX_2GHZ_CHANNEL = 14
+
+
+def radio_band(slot: int, channel: str | None, model: str | None) -> str | None:
+    """
+    Return the band of an AP's radio slot, e.g. "5 GHz", or None if unsure.
+
+    'show aps' lists channels per radio slot, not per band. Slot 0 is
+    normally the 5 GHz radio and slot 1 the 2.4 GHz one, which the channel
+    number confirms (2.4 GHz channels are 1-14). Slot 2 can't be read from
+    its number, because 6 GHz channel numbers overlap 5 GHz ones, so it is
+    named 6 GHz only on models known to have a 6 GHz radio.
+    """
+    if slot == 2:  # noqa: PLR2004 - the third radio slot
+        return "6 GHz" if model and _SIX_GHZ_MODEL_REGEX.match(model) else None
+    match = _LEADING_NUMBER_REGEX.match(channel or "")
+    if match is not None:
+        return "2.4 GHz" if int(match.group()) <= _MAX_2GHZ_CHANNEL else "5 GHz"
+    return "5 GHz" if slot == 0 else "2.4 GHz"
 
 
 def find_ap_device(

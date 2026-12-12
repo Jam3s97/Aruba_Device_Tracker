@@ -40,7 +40,20 @@ def test_every_flow_field_has_a_description():
     strings = load("strings.json")
     for flow in ("config", "options"):
         for step_id, step in strings[flow]["step"].items():
-            missing = set(step.get("data", {})) - set(step.get("data_description", {}))
-            assert not missing, (
-                f"{flow}.step.{step_id} has no description for {sorted(missing)}"
-            )
+            groups = {f"{flow}.step.{step_id}": step} | {
+                f"{flow}.step.{step_id}.sections.{name}": strings_
+                for name, strings_ in step.get("sections", {}).items()
+            }
+            for where, group in groups.items():
+                missing = set(group.get("data", {})) - set(
+                    group.get("data_description", {})
+                )
+                assert not missing, f"{where} has no description for {sorted(missing)}"
+
+
+def test_form_sections_have_a_heading():
+    """A section without a name shows its key as the heading."""
+    for flow in ("config", "options"):
+        for step_id, step in load("strings.json")[flow]["step"].items():
+            for name, strings in step.get("sections", {}).items():
+                assert strings.get("name"), f"{flow}.step.{step_id}.sections.{name}"

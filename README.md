@@ -37,7 +37,8 @@ A custom integration for Home Assistant that tracks devices connected to Aruba I
 - **Auto-remove stale devices** - automatically remove entities for devices not seen for a configurable number of days
 - **Friendly name renaming** - rename any device via the HA entity registry
 - **Offline devices stay away** - devices that are away when HA restarts correctly restore their away state; no unavailable flash or "entity no longer provided" warnings
-- **Access points as devices** - each AP in your cluster appears as a device with a **Connectivity** sensor (is the AP online?) and a **Clients** sensor (how many devices are connected to it), plus **Total clients** and **Conductor** sensors for the whole cluster. See [Access Points](#access-points)
+- **Access points as devices** - each AP in your cluster appears as a device with a **Connectivity** sensor (is the AP online?), a **Clients** sensor (how many devices are connected to it) and a channel sensor for each radio, plus **Total clients** and **Conductor** sensors for the whole cluster. See [Access Points](#access-points)
+- **Exclude networks or devices** - stop devices on an IoT or guest network, or devices you pick, from getting trackers. See [Excluding Networks or Devices](#excluding-networks-or-devices)
 - **Clients per network** - a sensor for each Wi-Fi network (SSID) on your controller, counting the devices connected to it. See [Clients per Network](#clients-per-network)
 - **Area sensors** - an optional sensor per device showing the area of the access point it's connected to. See [Area Sensors](#area-sensors)
 - **Diagnostics download** - one click gives you an anonymised file to attach to bug reports, with device names, MAC addresses, IP addresses, SSIDs and serial numbers removed. See [Reporting a Problem or a New AP Model](#reporting-a-problem-or-a-new-ap-model)
@@ -102,7 +103,24 @@ The poll interval, track new devices toggle, and stale device cleanup settings a
 
 Turning **Track new devices** on from the switch or **Configure** also enables trackers that were created disabled while it was off. Trackers you disabled yourself stay disabled.
 
+**Excluded networks** and **Excluded devices** are also under **Configure**. See [Excluding Networks or Devices](#excluding-networks-or-devices).
+
 **Access points as devices** and **Area sensors** are also under **Configure**. They are the only settings that reload the integration when you change them, because they add or remove a set of devices and entities. Your trackers are not affected.
+
+## Excluding Networks or Devices
+
+Two sections under **Configure**, **Excluded networks** and **Excluded devices**, keep devices you don't care about out of your trackers. Changes apply when you save, without a reload.
+
+- **Networks** (under **Excluded networks**) - a device that connects to a ticked network gets no tracker. Use it if you don't want trackers for a specific SSID (e.g. an IoT or guest network). A device that already has a tracker keeps it, so a phone that joins the guest network is still tracked.
+- **Also remove existing trackers on these networks** (under **Excluded networks**) - tick this to clear out the trackers a network already has. When you save, it removes the trackers (and Area sensors) of the devices connected to the excluded networks at that moment, once. It isn't remembered, so it never removes anything later. Devices that are away at the time are left alone.
+
+  > [!WARNING]
+  > A phone connected to one of those networks loses its tracker too, and Home Assistant also takes a removed tracker off its person. If any tracker to be removed belongs to a person, you're shown which ones and asked to confirm; close the dialog to cancel without saving. If the phone later joins another network its tracker comes back, with the same entity ID and history, but you have to add it to the person again by hand.
+
+  You can also delete a tracker yourself from **Settings → Entities** while its device is connected to an excluded network, and it won't be recreated.
+- **Excluded devices** - these devices never get a tracker, on any network, and any tracker they already have is removed (with its Area sensor, and from any person it belongs to). If a tracker to be removed belongs to a person, you're asked to confirm first. Pick from the devices seen so far, or type a MAC address.
+
+Excluded devices still count in **Total clients**, the access points' **Clients** sensors and the **Clients on …** sensors, because they are still using your Wi-Fi.
 
 ## Changing the IP Address or Credentials
 
@@ -166,6 +184,7 @@ Each AP device has:
 
 - **Connectivity** - **Connected** while the AP is part of the cluster, **Disconnected** when it drops out of the cluster (for example, powered off or rebooting)
 - **Clients** - how many devices are connected to that AP right now
+- **5 GHz channel**, **2.4 GHz channel** (and **6 GHz channel** on tri-band models) - the channel each radio is using, as the AP shows it, for example `36` or `11`. An AP using a wider channel may add a letter or sign after the number. Their history shows when the AP changed channel. They're diagnostic sensors, listed under the device's **Diagnostic** section. An AP gets one for each radio that reports a channel. On a three-radio model other than the 600 and 700 series the third one is named **Radio 2 channel**, because it may be a second 5 GHz radio.
 
 The IAP device also gets:
 
@@ -256,7 +275,7 @@ This integration is designed so that a device sitting still costs **nothing**:
 
 What remains - `access_point`, `essid`, `ip_address`, `os`, `channel` - only changes when something actually changes: the device roams to another AP, gets a new IP, or switches band. So a device that stays connected to the same AP writes one row when it arrives and one when it leaves.
 
-The [access point](#access-points) and [network](#clients-per-network) sensors follow the same rule. They have no attributes, and only write a row when a count, an AP's connectivity or the conductor actually changes. An [Area sensor](#area-sensors) writes a row each time its device moves to an access point in a different area, so a device that keeps switching between two access points in different areas writes more.
+The [access point](#access-points) and [network](#clients-per-network) sensors follow the same rule. They have no attributes, and only write a row when a count, an AP's connectivity, a radio's channel or the conductor actually changes. An [Area sensor](#area-sensors) writes a row each time its device moves to an access point in a different area, so a device that keeps switching between two access points in different areas writes more.
 
 ## Default Away Timer Behaviour
 

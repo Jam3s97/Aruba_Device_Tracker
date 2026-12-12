@@ -31,12 +31,16 @@ from custom_components.aruba_device_tracker.binary_sensor import (
 from custom_components.aruba_device_tracker.const import DOMAIN
 from custom_components.aruba_device_tracker.sensor import (
     ArubaAPClientsSensor,
+    ArubaAPRadio0ChannelSensor,
+    ArubaAPRadio1ChannelSensor,
+    ArubaAPRadio2ChannelSensor,
     ArubaConductorSensor,
     ArubaTotalClientsSensor,
 )
 from custom_components.aruba_device_tracker.sensor import (
     async_setup_entry as sensor_setup_entry,
 )
+from custom_components.aruba_device_tracker.utils import radio_band
 from tests.test_coordinator_cleanup import ENTRY_ID, make_coordinator
 
 OTHER_ENTRY_ID = "entry-b"
@@ -48,17 +52,24 @@ def make_ap_coordinator(**kwargs):
     return make_coordinator(cleanup_enabled=False, **kwargs)
 
 
-def ap(
-    serial: str, name: str, clients: int | None = None, *, conductor: bool = False
+def ap(  # noqa: PLR0913
+    serial: str,
+    name: str,
+    clients: int | None = None,
+    *,
+    conductor: bool = False,
+    model: str = "AP-505",
+    channels: tuple[str | None, str | None, str | None] = ("36", "1", None),
 ) -> ArubaAP:
-    """Build a parsed AP."""
+    """Build a parsed AP: by default a dual-radio AP-505 on channels 36 and 1."""
     return ArubaAP(
         serial=serial,
         name=name,
         ip="203.0.113.20",
         is_conductor=conductor,
-        model="AP-505",
+        model=model,
         clients=clients,
+        channels=channels,
     )
 
 
@@ -94,12 +105,14 @@ def device(
             identifiers=identifiers,
             config_entries=set(entries),
             config_entries_subentries={e: {subentry} for e in entries},
+            model=None,
         )
     return SimpleNamespace(
         id=device_id,
         identifiers=identifiers,
         config_entry_id=entries[0],
         config_subentry_id=subentry,
+        model=None,
     )
 
 
@@ -348,10 +361,10 @@ class TestToggleOff:
 
         integration._async_remove_ap_devices(SimpleNamespace(), entry)
 
-        # Total clients stays; the per-AP Clients sensors go with their
-        # devices, which HA does when a device is removed. Area sensors have
-        # no device, and Conductor is on the IAP device, so they are removed
-        # by unique ID.
+        # Total clients stays; the per-AP Clients and channel sensors go with
+        # their devices, which HA does when a device is removed. Area sensors
+        # have no device, and Conductor is on the IAP device, so they are
+        # removed by unique ID.
         assert sorted(ent_reg.removed) == [
             "binary_sensor.lounge_connectivity",
             "sensor.conductor",
@@ -757,6 +770,10 @@ class TestSetupFlowAsksAboutAPs:
         assert result["data"]["enable_area_sensors"] is True
 
 
+# What the options flow saves for the tracker filter when nothing is excluded.
+NO_FILTER = {"excluded_essids": [], "excluded_macs": []}
+
+
 class TestOptionsFlowReload:
     def run(self, current_options, user_input):
         events: list[tuple] = []
@@ -789,11 +806,12 @@ class TestOptionsFlowReload:
         user_input = {**BASE_OPTIONS, "enable_ap_devices": False}
 
         events, result = self.run({}, user_input)
+        saved = {**user_input, **NO_FILTER}
 
         # Saved before the reload is scheduled, because HA starts the reload
         # task eagerly and it must see the new value.
-        assert events == [("save", user_input), ("reload", ENTRY_ID)]
-        assert result["data"] == user_input
+        assert events == [("save", saved), ("reload", ENTRY_ID)]
+        assert result["data"] == saved
 
     def test_turning_area_sensors_on_saves_then_reloads(self):
         user_input = {
@@ -804,7 +822,7 @@ class TestOptionsFlowReload:
 
         events, _ = self.run({}, user_input)
 
-        assert events == [("save", user_input), ("reload", ENTRY_ID)]
+        assert events == [("save", {**user_input, **NO_FILTER}), ("reload", ENTRY_ID)]
 
     def test_other_changes_do_not_reload(self):
         events, _ = self.run(
@@ -823,6 +841,7 @@ class TestOptionsFlowReload:
 def fake_coordinator(**overrides):
     """Build a coordinator stand-in carrying what the sensors read."""
     coordinator = SimpleNamespace(
+        hass=None,
         config_entry=SimpleNamespace(
             entry_id=ENTRY_ID, data={"host": "192.0.2.5"}, options={}
         ),
@@ -848,6 +867,9 @@ def fake_coordinator(**overrides):
     coordinator.async_add_removal_listener = lambda cb: (
         coordinator.removal_listeners.append(cb) or (lambda: None)
     )
+    # The tracker filter: nothing excluded (test_tracker_filter.py covers it).
+    coordinator.is_excluded = lambda _mac, _client: False
+    coordinator.has_tracker = lambda _mac: False
     for key, value in overrides.items():
         setattr(coordinator, key, value)
     return coordinator
@@ -1042,6 +1064,8 @@ class TestPlatformSetup:
             "ArubaTotalClientsSensor": SUBENTRY_ID,
             "ArubaConductorSensor": SUBENTRY_ID,
             "ArubaAPClientsSensor": SUBENTRY_ID,
+            "ArubaAPRadio0ChannelSensor": SUBENTRY_ID,
+            "ArubaAPRadio1ChannelSensor": SUBENTRY_ID,
             "ArubaAPConnectivity": SUBENTRY_ID,
             "ArubaClientAreaSensor": None,
         }
@@ -1105,3 +1129,194 @@ class TestConductorSensor:
         added = setup_platform(sensor_setup_entry, fake_coordinator(ap_devices=False))
 
         assert not [e for e in added if isinstance(e, ArubaConductorSensor)]
+
+
+class TestRadioBand:
+    @pytest.mark.parametrize(
+        ("slot", "channel", "model", "band"),
+        [
+            (0, "36", "AP-505", "5 GHz"),
+            (0, "149+", "AP-505", "5 GHz"),
+            (1, "1", "AP-505", "2.4 GHz"),
+            (1, "11", "AP-505", "2.4 GHz"),
+            # Unusual, but the number decides over the slot.
+            (0, "6", "AP-505", "2.4 GHz"),
+            (1, "44E", "AP-505", "5 GHz"),
+            # No channel (booting, radio off): the slot's usual band.
+            (0, None, "AP-505", "5 GHz"),
+            (1, None, None, "2.4 GHz"),
+            # The third radio is 6 GHz only on 6xx and 7xx models.
+            (2, "37", "AP-635", "6 GHz"),
+            (2, None, "AP-655", "6 GHz"),
+            (2, "37", "AP-735", "6 GHz"),
+            (2, "149", "AP-555", None),
+            (2, "37", None, None),
+        ],
+    )
+    def test_band(self, slot, channel, model, band):
+        assert radio_band(slot, channel, model) == band
+
+
+TRI_BAND = ap("TESTSN0009", "StairAP", model="AP-635", channels=("36E", "6", "37"))
+
+
+class TestChannelSensors:
+    def test_value_ids_and_name(self):
+        coordinator = fake_coordinator()
+        sensor = ArubaAPRadio0ChannelSensor(coordinator, "TESTSN0001", FORGET)
+
+        assert sensor.native_value == "36"
+        assert sensor.unique_id == f"{ENTRY_ID}_TESTSN0001_radio0_channel"
+        assert sensor.translation_key == "radio_channel"
+        assert sensor.translation_placeholders == {"band": "5 GHz"}
+        assert sensor.device_info["identifiers"] == {(DOMAIN, "TESTSN0001")}
+        assert sensor.entity_category == "diagnostic"
+        assert not sensor.extra_state_attributes
+
+        two_four = ArubaAPRadio1ChannelSensor(coordinator, "TESTSN0001", FORGET)
+        assert two_four.native_value == "1"
+        assert two_four.translation_placeholders == {"band": "2.4 GHz"}
+
+    def test_third_radio_is_named_6ghz_on_a_6xx_model(self):
+        coordinator = fake_coordinator(aps={TRI_BAND["serial"]: TRI_BAND})
+        sensor = ArubaAPRadio2ChannelSensor(coordinator, "TESTSN0009", FORGET)
+
+        assert sensor.native_value == "37"
+        assert sensor.translation_placeholders == {"band": "6 GHz"}
+
+    def test_third_radio_of_another_model_is_named_by_number(self):
+        five = ap("TESTSN0010", "HallAP", model="AP-555", channels=("36", "1", "149"))
+        coordinator = fake_coordinator(aps={five["serial"]: five})
+        sensor = ArubaAPRadio2ChannelSensor(coordinator, "TESTSN0010", FORGET)
+
+        assert sensor.translation_placeholders == {"band": "Radio 2"}
+
+    def test_offline_ap_keeps_its_band_from_the_device_model(self, dev_reg):
+        """
+        Read from the registry when the sensor is built.
+
+        HA reads an entity's name, and caches it, before it sets
+        device_entry, so the model has to be known without it.
+        """
+        stair = device("dev-stair", "TESTSN0009")
+        stair.model = "AP-635"
+        dev_reg.devices.append(stair)
+        coordinator = fake_coordinator(aps={})
+        sensor = ArubaAPRadio2ChannelSensor(coordinator, "TESTSN0009", FORGET)
+
+        assert sensor.device_entry is None  # as when HA reads the name
+        assert sensor.translation_placeholders == {"band": "6 GHz"}
+        assert sensor.available is False
+        assert sensor.native_value is None
+
+    @pytest.mark.usefixtures("dev_reg")
+    def test_offline_ap_without_a_device_falls_back_to_the_slot(self):
+        coordinator = fake_coordinator(aps={})
+
+        assert ArubaAPRadio0ChannelSensor(
+            coordinator, "TESTSN0009", FORGET
+        ).translation_placeholders == {"band": "5 GHz"}
+        assert ArubaAPRadio2ChannelSensor(
+            coordinator, "TESTSN0009", FORGET
+        ).translation_placeholders == {"band": "Radio 2"}
+
+    def test_name_is_fixed_when_the_sensor_is_built(self):
+        """HA caches the name, so a later band change waits for a reload."""
+        coordinator = fake_coordinator()
+        sensor = ArubaAPRadio0ChannelSensor(coordinator, "TESTSN0001", FORGET)
+        moved = ap("TESTSN0001", "LoungeAP", channels=("6", "1", None))
+        coordinator.aps = {moved["serial"]: moved}
+
+        assert sensor.translation_placeholders == {"band": "5 GHz"}
+        assert sensor.native_value == "6"
+
+    @pytest.mark.parametrize(
+        "overrides",
+        [{"last_update_success": False}, {"aps_ok": False}, {"aps": {}}],
+        ids=["cluster-down", "ap-list-failed", "ap-gone"],
+    )
+    def test_unavailable(self, overrides):
+        coordinator = fake_coordinator()
+        sensor = ArubaAPRadio0ChannelSensor(coordinator, "TESTSN0001", FORGET)
+        for key, value in overrides.items():
+            setattr(coordinator, key, value)
+
+        assert sensor.available is False
+
+    def test_a_radio_with_no_channel_reads_unknown(self):
+        booting = ap("TESTSN0001", "LoungeAP", channels=(None, None, None))
+        coordinator = fake_coordinator(aps={booting["serial"]: booting})
+        sensor = ArubaAPRadio0ChannelSensor(coordinator, "TESTSN0001", FORGET)
+
+        assert sensor.available is True
+        assert sensor.native_value is None
+
+
+def channel_sensors(added) -> list[str]:
+    """Return the unique IDs of the channel sensors among ``added``."""
+    return sorted(
+        e.unique_id.removeprefix(f"{ENTRY_ID}_")
+        for e in added
+        if e.unique_id.endswith("_channel")
+    )
+
+
+class TestChannelSensorSetup:
+    def test_one_per_radio_the_ap_has(self, dev_reg, ent_reg):  # noqa: ARG002
+        coordinator = fake_coordinator(
+            aps={LOUNGE["serial"]: LOUNGE, TRI_BAND["serial"]: TRI_BAND}
+        )
+
+        added = setup_platform(sensor_setup_entry, coordinator)
+
+        assert channel_sensors(added) == [
+            "TESTSN0001_radio0_channel",
+            "TESTSN0001_radio1_channel",
+            "TESTSN0009_radio0_channel",
+            "TESTSN0009_radio1_channel",
+            "TESTSN0009_radio2_channel",
+        ]
+
+    def test_a_radio_that_comes_on_later_gets_its_sensor(self, dev_reg, ent_reg):  # noqa: ARG002
+        booting = ap("TESTSN0001", "LoungeAP", channels=(None, None, None))
+        coordinator = fake_coordinator(aps={booting["serial"]: booting})
+        added = setup_platform(sensor_setup_entry, coordinator)
+        assert channel_sensors(added) == []
+
+        coordinator.aps = {LOUNGE["serial"]: LOUNGE}
+        poll_listeners(coordinator)
+        poll_listeners(coordinator)  # a second poll adds nothing more
+
+        assert channel_sensors(added) == [
+            "TESTSN0001_radio0_channel",
+            "TESTSN0001_radio1_channel",
+        ]
+
+    def test_an_ap_off_at_startup_keeps_only_its_registered_sensors(
+        self, dev_reg, ent_reg
+    ):
+        """Its existing sensors read unavailable; none are invented for it."""
+        dev_reg.devices += [device("dev-office", "TESTSN0006")]
+        ent_reg.entries += [
+            SimpleNamespace(
+                entity_id="sensor.officeap_5_ghz_channel",
+                unique_id=f"{ENTRY_ID}_TESTSN0006_radio0_channel",
+                domain="sensor",
+                config_entry_id=ENTRY_ID,
+            ),
+        ]
+        coordinator = fake_coordinator(aps={})
+
+        added = setup_platform(sensor_setup_entry, coordinator)
+
+        assert channel_sensors(added) == ["TESTSN0006_radio0_channel"]
+        # The Clients sensor is seeded from the device, as before.
+        assert [e.unique_id for e in added if isinstance(e, ArubaAPClientsSensor)] == [
+            f"{ENTRY_ID}_TESTSN0006_clients"
+        ]
+
+    @pytest.mark.usefixtures("dev_reg", "ent_reg")
+    def test_none_without_the_ap_option(self):
+        added = setup_platform(sensor_setup_entry, fake_coordinator(ap_devices=False))
+
+        assert channel_sensors(added) == []

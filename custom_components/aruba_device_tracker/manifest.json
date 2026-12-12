@@ -1,6 +1,9 @@
 {
   "domain": "aruba_device_tracker",
   "name": "Aruba Device Tracker",
+  "after_dependencies": [
+    "person"
+  ],
   "categories": [
     "presence_location.network_presence"
   ],

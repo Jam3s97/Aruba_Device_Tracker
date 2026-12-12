@@ -25,12 +25,23 @@ class FakeCoordinator:
         self.data: dict[str, dict] = {}
         self.last_seen: dict[str, str] = {}
         self.listeners: list = []
+        # The tracker filter: MACs it excludes, and MACs with a tracker.
+        self.excluded: set[str] = set()
+        self.trackers: set[str] = set()
+        self.removal_listeners: list = []
+
+    def is_excluded(self, mac, client):  # noqa: ARG002
+        return mac in self.excluded
+
+    def has_tracker(self, mac):
+        return mac in self.trackers
 
     def async_add_listener(self, listener):
         self.listeners.append(listener)
         return lambda: None
 
-    def async_add_removal_listener(self, listener):  # noqa: ARG002
+    def async_add_removal_listener(self, listener):
+        self.removal_listeners.append(listener)
         return lambda: None
 
 

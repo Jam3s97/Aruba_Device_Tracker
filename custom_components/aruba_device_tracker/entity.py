@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     )
 
     from . import ArubaConfigEntry, ArubaIAPCoordinator
+    from .aruba_client import ArubaAP
 
 
 class ArubaOptionsEntity(Entity):
@@ -99,6 +101,8 @@ def async_setup_ap_entities(
     entry: ArubaConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
     entity_class: type[ArubaAPEntity],
+    *,
+    wanted: Callable[[ArubaAP], bool] | None = None,
 ) -> None:
     """
     Add an ``entity_class`` entity for every AP, now and as APs appear.
@@ -107,9 +111,21 @@ def async_setup_ap_entities(
     that is off when HA starts still gets its entities (Connectivity reads
     off) instead of none. This mirrors how trackers are seeded from
     last-seen storage so offline devices restore as away.
+
+    With ``wanted``, only listed APs it accepts get the entity (a channel
+    sensor only for the radios an AP has), and an AP that isn't listed is
+    seeded only if its entity is already registered: there is no AP data to
+    ask ``wanted`` about, and none should be invented.
     """
     coordinator = entry.runtime_data
     known: set[str] = set()
+
+    def _live() -> list[str]:
+        return [
+            serial
+            for serial, ap in coordinator.aps.items()
+            if wanted is None or wanted(ap)
+        ]
 
     @callback
     def _add(serials: Iterable[str]) -> None:
@@ -135,7 +151,18 @@ def async_setup_ap_entities(
         for domain, value in device.identifiers
         if domain == DOMAIN
     )
-    _add([*coordinator.aps, *registered])
-    entry.async_on_unload(
-        coordinator.async_add_listener(lambda: _add(list(coordinator.aps)))
-    )
+    if wanted is not None:
+        unique_ids = {
+            reg_entry.unique_id
+            for reg_entry in er.async_entries_for_config_entry(
+                er.async_get(hass), entry.entry_id
+            )
+        }
+        registered = [
+            serial
+            for serial in registered
+            if ap_unique_id(entry.entry_id, serial, entity_class._key)  # noqa: SLF001
+            in unique_ids
+        ]
+    _add([*_live(), *registered])
+    entry.async_on_unload(coordinator.async_add_listener(lambda: _add(_live())))

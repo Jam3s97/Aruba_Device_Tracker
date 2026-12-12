@@ -2,10 +2,10 @@
 Sensor platform — client counts, and the area each tracked client is in.
 
 Total clients and one Clients sensor per configured network sit on the IAP
-control device and always exist. The Conductor sensor, the per-AP Clients
-sensors and the per-client Area sensors are only added while the AP-devices
-option is on, because they need 'show aps'. Every count comes from the client
-list, so it always agrees with the trackers.
+control device and always exist. The Conductor sensor, the per-AP Clients and
+channel sensors, and the per-client Area sensors are only added while the
+AP-devices option is on, because they need 'show aps'. Every count comes from
+the client list, so it always agrees with the trackers.
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -29,17 +30,19 @@ from .utils import (
     get_device_info,
     is_area_unique_id,
     network_unique_id,
+    radio_band,
     tracker_unique_id,
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping
     from typing import Any
 
     from homeassistant.core import Event, HomeAssistant
     from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
     from . import ArubaConfigEntry, ArubaIAPCoordinator
+    from .aruba_client import ArubaAP
 
 
 # Entities read the coordinator's data and never poll the AP themselves, so
@@ -65,6 +68,14 @@ async def async_setup_entry(
             config_subentry_id=coordinator.ap_subentry_id,
         )
         async_setup_ap_entities(hass, entry, async_add_entities, ArubaAPClientsSensor)
+        for channel_class in CHANNEL_SENSORS:
+            async_setup_ap_entities(
+                hass,
+                entry,
+                async_add_entities,
+                channel_class,
+                wanted=channel_class.has_radio,
+            )
     if coordinator.area_sensors:
         _async_setup_area_sensors(hass, entry, async_add_entities)
 
@@ -102,8 +113,11 @@ def _async_setup_area_sensors(
         tracker = _tracker(mac)
         if tracker is not None:
             return tracker.disabled_by is None
-        # Not registered yet: it's about to be created, and is created
-        # enabled only while Track new devices is on.
+        # Not registered yet: it's about to be created, unless the filter
+        # excludes it, and is created enabled only while Track new devices
+        # is on.
+        if coordinator.is_excluded(mac, (coordinator.data or {}).get(mac)):
+            return False
         return bool(
             entry.options.get(
                 CONF_TRACK_NEW, entry.data.get(CONF_TRACK_NEW, DEFAULT_TRACK_NEW)
@@ -362,6 +376,96 @@ class ArubaAPClientsSensor(ArubaAPEntity, SensorEntity):
     def native_value(self) -> int | None:
         """Return the number of connected clients."""
         return self.coordinator.ap_client_counts.get(self._serial)
+
+
+class ArubaAPChannelSensor(ArubaAPEntity, SensorEntity):
+    """
+    The channel one of an access point's radios is on.
+
+    One subclass per radio slot, so each has a stable unique ID. Named by
+    band ("5 GHz channel") where the band is known (utils.radio_band). The
+    value is the AP's own text, such as "36". It changes only when the AP
+    moves channel, so history shows channel changes without a recorder row
+    per poll.
+    """
+
+    _slot: int
+    _attr_translation_key = "radio_channel"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:wifi"
+
+    @classmethod
+    def has_radio(cls, ap: ArubaAP) -> bool:
+        """Return True if ``ap`` reports a channel in this radio slot."""
+        return ap["channels"][cls._slot] is not None
+
+    def __init__(
+        self,
+        coordinator: ArubaIAPCoordinator,
+        serial: str,
+        forget: Callable[[str], None],
+    ) -> None:
+        """
+        Name the sensor after its radio's band.
+
+        Fixed when the entity is created, because HA caches an entity's
+        name: a placeholder that changed later would not rename it. A radio
+        rarely changes band, and a restart or reload picks that up. An AP
+        that is offline at startup takes the band from its device's model,
+        read from the registry here because HA reads the name before it
+        links the entity to its device.
+        """
+        super().__init__(coordinator, serial, forget)
+        ap = coordinator.aps.get(serial)
+        if ap is not None:
+            band = radio_band(self._slot, ap["channels"][self._slot], ap["model"])
+        else:
+            device = find_ap_device(
+                dr.async_get(coordinator.hass),
+                coordinator.config_entry.entry_id,
+                serial,
+            )
+            band = radio_band(self._slot, None, device.model if device else None)
+        self._attr_translation_placeholders = {"band": band or f"Radio {self._slot}"}
+
+    @property
+    def available(self) -> bool:
+        """Return whether this AP is listed in the latest 'show aps'."""
+        return super().available and self.ap_listed
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the channel, or None while the radio reports none."""
+        ap = self.coordinator.aps.get(self._serial)
+        return ap["channels"][self._slot] if ap else None
+
+
+class ArubaAPRadio0ChannelSensor(ArubaAPChannelSensor):
+    """Channel of radio 0, normally the 5 GHz radio."""
+
+    _slot = 0
+    _key = "radio0_channel"
+
+
+class ArubaAPRadio1ChannelSensor(ArubaAPChannelSensor):
+    """Channel of radio 1, normally the 2.4 GHz radio."""
+
+    _slot = 1
+    _key = "radio1_channel"
+
+
+class ArubaAPRadio2ChannelSensor(ArubaAPChannelSensor):
+    """Channel of radio 2: 6 GHz, or a second 5 GHz radio."""
+
+    _slot = 2
+    _key = "radio2_channel"
+
+
+CHANNEL_SENSORS: tuple[type[ArubaAPChannelSensor], ...] = (
+    ArubaAPRadio0ChannelSensor,
+    ArubaAPRadio1ChannelSensor,
+    ArubaAPRadio2ChannelSensor,
+)
 
 
 class ArubaConductorSensor(CoordinatorEntity["ArubaIAPCoordinator"], SensorEntity):

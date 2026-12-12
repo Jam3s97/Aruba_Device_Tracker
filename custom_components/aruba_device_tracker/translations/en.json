@@ -33,7 +33,7 @@
           "scan_interval": "How often to query the IAP for connected clients. Min 10s, max 300s.",
           "cleanup_enabled": "Automatically remove devices not seen for the configured number of days.",
           "cleanup_days": "Number of days without activity before a device entity is removed.",
-          "enable_ap_devices": "Show each access point in the cluster as a device, with a Connectivity sensor (off when the AP drops out of the cluster) and a sensor counting its connected clients. Also adds a Conductor sensor naming the AP that runs the cluster. Adds one extra request to the AP per poll.",
+          "enable_ap_devices": "Show each access point in the cluster as a device, with a Connectivity sensor (off when the AP drops out of the cluster), a sensor counting its connected clients and a sensor for each radio's channel. Also adds a Conductor sensor naming the AP that runs the cluster. Adds one extra request to the AP per poll.",
           "enable_area_sensors": "Give each enabled device tracker an Area sensor showing the area of the access point it's connected to. Each one starts disabled, so you can enable just the ones you want. Needs access points as devices."
         }
       },
@@ -97,10 +97,41 @@
           "scan_interval": "How often to query the IAP for connected clients. Min 10s, max 300s.",
           "cleanup_enabled": "Automatically remove devices not seen for the configured number of days.",
           "cleanup_days": "Number of days without activity before a device entity is removed.",
-          "enable_ap_devices": "Show each access point in the cluster as a device, with a Connectivity sensor (off when the AP drops out of the cluster) and a sensor counting its connected clients. Also adds a Conductor sensor naming the AP that runs the cluster. Adds one extra request to the AP per poll.",
+          "enable_ap_devices": "Show each access point in the cluster as a device, with a Connectivity sensor (off when the AP drops out of the cluster), a sensor counting its connected clients and a sensor for each radio's channel. Also adds a Conductor sensor naming the AP that runs the cluster. Adds one extra request to the AP per poll.",
           "enable_area_sensors": "Give each enabled device tracker an Area sensor showing the area of the access point it's connected to. Each one starts disabled, so you can enable just the ones you want. Needs access points as devices."
+        },
+        "sections": {
+          "excluded_networks": {
+            "name": "Excluded networks",
+            "description": "Devices on these networks, such as smart plugs on an IoT network, don't get trackers. They still count in the client sensors.",
+            "data": {
+              "excluded_essids": "Networks",
+              "remove_excluded_trackers": "Also remove existing trackers on these networks"
+            },
+            "data_description": {
+              "excluded_essids": "A device that connects to a ticked network gets no new tracker. Devices that already have one keep it, so a phone that joins the guest network is still tracked.",
+              "remove_excluded_trackers": "Once, when you save: removes the trackers (and Area sensors) of devices connected to the ticked networks right now. If any of those trackers belongs to a person, you're asked to confirm first, because a removed tracker is also taken off its person. Devices that are away aren't touched. This box isn't remembered."
+            }
+          },
+          "excluded_devices": {
+            "name": "Excluded devices",
+            "description": "Devices that should never be tracked, on any network. They still count in the client sensors.",
+            "data": {
+              "excluded_macs": "Add a device"
+            },
+            "data_description": {
+              "excluded_macs": "These devices never get a tracker, and any tracker they already have is removed. If one of those trackers belongs to a person, you're asked to confirm first. Pick from the devices seen so far, or type a MAC address."
+            }
+          }
         }
+      },
+      "confirm_remove_trackers": {
+        "title": "Remove trackers that belong to a person?",
+        "description": "Saving removes these trackers, and someone uses each of them to show whether they're home:\n\n{trackers}\n\nThey're removed because the device is on Excluded devices, or is connected to a network you're cleaning up. Removing a tracker also takes it off that person, and Home Assistant won't add it back if the tracker returns. You'd have to add it to the person again yourself.\n\nSelect **Submit** to save your settings and remove them, or close this dialog to cancel without saving anything."
       }
+    },
+    "error": {
+      "invalid_mac": "Under Excluded devices, enter each device as a MAC address, such as aa:bb:cc:dd:ee:ff."
     }
   },
   "entity": {
@@ -132,6 +163,9 @@
       },
       "conductor": {
         "name": "Conductor"
+      },
+      "radio_channel": {
+        "name": "{band} channel"
       }
     },
     "binary_sensor": {
