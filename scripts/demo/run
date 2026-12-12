@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Start a demo Home Assistant against a fake Aruba Instant cluster, with
+# made-up APs, devices and addresses: for screenshots and trying things out.
+#
+#   scripts/demo/run        start (the first run onboards and sets everything up)
+#   rm -rf config/demo      reset to a fresh demo
+#
+# Log in at http://localhost:8123 as demo / demo-password.
+# Stop scripts/develop first: both use port 8123. The demo keeps its own
+# config in config/demo, so your develop instance in config/ is untouched.
+
+set -euo pipefail
+
+cd "$(dirname "$0")/../.."
+TOOLS="${PWD}/scripts/demo"
+DEMO="${PWD}/config/demo"
+
+mkdir -p "${DEMO}"
+
+if [[ ! -f "${DEMO}/cert.pem" ]]; then
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+        -keyout "${DEMO}/key.pem" -out "${DEMO}/cert.pem" \
+        -subj "/CN=instant.local" 2>/dev/null
+fi
+
+if [[ ! -f "${DEMO}/configuration.yaml" ]]; then
+    cat > "${DEMO}/configuration.yaml" <<'YAML'
+default_config:
+
+homeassistant:
+  name: Home
+  unit_system: metric
+  time_zone: Europe/London
+  country: GB
+  currency: GBP
+  latitude: 51.5
+  longitude: -0.12
+  elevation: 10
+
+logger:
+  default: warning
+  logs:
+    custom_components.aruba_device_tracker: debug
+YAML
+fi
+
+python "${TOOLS}/fake_iap.py" &
+IAP_PID=$!
+python "${TOOLS}/seed.py" &
+SEED_PID=$!
+trap 'kill ${IAP_PID} ${SEED_PID} 2>/dev/null || true' EXIT
+
+export PYTHONPATH="${PYTHONPATH:-}:${PWD}/custom_components"
+hass --config "${DEMO}"

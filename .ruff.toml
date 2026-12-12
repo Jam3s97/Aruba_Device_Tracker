@@ -41,3 +41,7 @@ max-complexity = 25
     "TRY003",  # ditto: test doubles don't need exception message classes
     "PLR2004", # magic values are fine in test assertions
 ]
+"scripts/**/*.py" = [
+    "INP001",  # standalone scripts, not a package
+    "T201",    # they report progress on the console
+]
