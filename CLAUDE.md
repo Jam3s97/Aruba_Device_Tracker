@@ -13,9 +13,12 @@ scripts/setup    # install runtime + test deps (requirements.txt, requirements-t
 scripts/develop  # run a local HA instance with this integration loaded, config in ./config/
 scripts/lint     # ruff format . && ruff check . --fix
 scripts/test     # pytest tests/ -v
+scripts/demo/run # demo HA against a fake IAP with made-up data, config in ./config/demo/
 ```
 
 Run a single test: `python -m pytest tests/test_aruba_client.py::test_name -v`
+
+`scripts/demo/run` is for screenshots and trying the integration without an AP. `fake_iap.py` serves `show clients`, `show aps` and `show network` over HTTPS on 127.0.0.1:4343 (the client's fixed port) for six room-named APs, three networks and about 20 household devices. A few devices roam between rooms or leave home on a repeating timetable, so history and Area sensors change. `seed.py` runs beside `hass` and does only what is missing: onboarding (log in as `demo` / `demo-password`), adding the integration, AP areas, enabling four Area sensors, two people, and renaming the controller from `127.0.0.1` to `192.168.1.2` so screenshots look like a home network. It uses port 8123, so stop `scripts/develop` first. Reset with `rm -rf config/demo`, which also holds the generated self-signed certificate. `python scripts/demo/fake_iap.py "show clients"` prints one table. Keep every name, MAC, IP and serial in it made up.
 
 Linting is `ruff` with `select = ["ALL"]` (see `.ruff.toml`) — expect strict enforcement (docstrings, type annotations, complexity limits). Test files get relaxed rules (see `[lint.per-file-ignores]`). Target is `py314`. Run `scripts/lint` before considering a change done; CI runs both lint and tests on every push/PR.
 
