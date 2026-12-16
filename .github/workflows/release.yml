@@ -1,13 +1,14 @@
 name: Release
 
 # Pushing a tag such as v2.4.0 or v2.4.0-beta.1 runs lint, tests and
-# validation on the tagged commit, builds aruba_device_tracker.zip and creates
-# a draft release with the zip attached. A tag with a "-" (a beta) is marked as
-# a pre-release. Write the notes on the draft and publish it.
+# validation on the tagged commit, builds aruba_device_tracker.zip and
+# publishes the release with the zip attached. Its notes are the tag's section
+# of CHANGELOG.md (scripts/release-notes). A tag with a "-" (a beta) is marked
+# as a pre-release.
 #
-# Run it by hand with an existing tag to attach a zip to a release that has
-# none, or to replace its zip. The checks are skipped then, because that tag
-# has already been released.
+# Run it by hand with the tag of an existing release to attach a zip to it, or
+# to replace its zip. The checks are skipped then, because that tag has
+# already been released, and the notes are left alone.
 #
 # HACS installs the zip (zip_release in hacs.json), so every release HACS
 # offers must have one. The Marketplace page shows how often the latest
@@ -85,6 +86,10 @@ jobs:
             exit 1
           fi
 
+      - name: Read the release notes from CHANGELOG.md
+        if: github.event_name == 'push'
+        run: scripts/release-notes "${TAG}" > "${RUNNER_TEMP}/notes.md"
+
       - name: Build the zip
         # HACS unpacks the zip straight into custom_components/aruba_device_tracker/,
         # so the integration's files go at the top of the zip, not in folders.
@@ -93,17 +98,24 @@ jobs:
           zip -r -X "${RUNNER_TEMP}/${ZIP_NAME}" . -x '*__pycache__*' '*.pyc'
           unzip -l "${RUNNER_TEMP}/${ZIP_NAME}"
 
-      - name: Create the draft release, or add the zip to the existing one
+      - name: Publish the release, or add the zip to the existing one
         run: |
           if gh release view "${TAG}" > /dev/null 2>&1; then
             gh release upload "${TAG}" "${RUNNER_TEMP}/${ZIP_NAME}" --clobber
             echo "Attached ${ZIP_NAME} to the existing release ${TAG}." >> "${GITHUB_STEP_SUMMARY}"
+          elif [ "${GITHUB_EVENT_NAME}" != "push" ]; then
+            echo "::error::There is no release for ${TAG}. To make one, push the tag instead."
+            exit 1
           else
             prerelease=()
             if [[ "${TAG}" == *-* ]]; then
               prerelease=(--prerelease)
             fi
+            # Created as a draft with its zip, then published, so the release
+            # is never public without the zip HACS installs.
             gh release create "${TAG}" "${RUNNER_TEMP}/${ZIP_NAME}" \
-              --draft --verify-tag --title "${TAG}" --notes "" "${prerelease[@]}"
-            echo "Created a draft release for ${TAG} with ${ZIP_NAME}. Add the notes and publish it." >> "${GITHUB_STEP_SUMMARY}"
+              --draft --verify-tag --title "${TAG}" \
+              --notes-file "${RUNNER_TEMP}/notes.md" "${prerelease[@]}"
+            gh release edit "${TAG}" --draft=false
+            echo "Published ${TAG} with ${ZIP_NAME}." >> "${GITHUB_STEP_SUMMARY}"
           fi

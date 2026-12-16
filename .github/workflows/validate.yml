@@ -33,3 +33,17 @@ jobs:
         uses: hacs/action@d556e736723344f83838d08488c983a15381059a # 22.5.0
         with:
           category: integration
+
+  changelog:
+    name: Release notes in CHANGELOG.md
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The release workflow publishes this section as the release notes, so a
+      # version bump must come with its notes.
+      - name: Check CHANGELOG.md has a section for the manifest version
+        run: scripts/release-notes "v$(jq -r .version custom_components/aruba_device_tracker/manifest.json)" > /dev/null

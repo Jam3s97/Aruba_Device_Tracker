@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Print the release notes for a tag, read from CHANGELOG.md.
+#
+#   scripts/release-notes v2.4.0
+#
+# The section starts at the "## v2.4.0" heading (anything after the tag on
+# that line, such as a date, is ignored) and ends at the next "## v" heading.
+# Headings inside a section are one level deeper than on the release page, so
+# they sit under the version: "### New" in CHANGELOG.md is "## New" in the
+# release. This moves them back up one level.
+#
+# Stable releases (no "-" in the tag) get the star footer added at the end.
+#
+# Exits with an error if CHANGELOG.md has no section for the tag, or it is
+# empty, so a release never goes out without notes.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+tag="${1:?usage: scripts/release-notes <tag>, such as v2.4.0}"
+
+notes="$(
+  awk -v tag="${tag}" '
+    /^```/ { fence = !fence }
+    !fence && /^## v[0-9]/ {
+      if (found) exit
+      if ($2 == tag) { found = 1; next }
+    }
+    found {
+      if (!fence && /^##+ /) sub(/^#/, "")
+      print
+    }
+  ' CHANGELOG.md
+)"
+
+# Trim blank lines at the start and end.
+notes="$(printf '%s\n' "${notes}" | sed -e '/./,$!d' | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}')"
+
+if [ -z "${notes}" ]; then
+  echo "CHANGELOG.md has no notes for ${tag}. Add a \"## ${tag}\" section." >&2
+  exit 1
+fi
+
+printf '%s\n' "${notes}"
+
+if [[ "${tag}" != *-* ]]; then
+  printf '\n%s\n' "> ⭐ **Enjoying this integration?** If you haven't starred it on [GitHub](https://github.com/Jam3s97/Aruba_Device_Tracker/) yet, please consider doing so to support the project!"
+fi
